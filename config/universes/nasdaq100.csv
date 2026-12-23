@@ -1,21 +1,21 @@
-ticker,name,sector,exchange,currency,as_of
-AAPL,Apple,Information Technology,NASDAQ,USD,2026-12-23
-MSFT,Microsoft,Information Technology,NASDAQ,USD,2026-12-23
-NVDA,NVIDIA,Information Technology,NASDAQ,USD,2026-12-23
-AMZN,Amazon,Consumer Discretionary,NASDAQ,USD,2026-12-23
-AVGO,Broadcom,Information Technology,NASDAQ,USD,2026-12-23
-META,Meta Platforms,Communication Services,NASDAQ,USD,2026-12-23
-GOOGL,Alphabet,Communication Services,NASDAQ,USD,2026-12-23
-TSLA,Tesla,Consumer Discretionary,NASDAQ,USD,2026-12-23
-COST,Costco,Consumer Staples,NASDAQ,USD,2026-12-23
-NFLX,Netflix,Communication Services,NASDAQ,USD,2026-12-23
-AMD,Advanced Micro Devices,Information Technology,NASDAQ,USD,2026-12-23
-PEP,PepsiCo,Consumer Staples,NASDAQ,USD,2026-12-23
-ADBE,Adobe,Information Technology,NASDAQ,USD,2026-12-23
-CSCO,Cisco,Information Technology,NASDAQ,USD,2026-12-23
-TMUS,T-Mobile US,Communication Services,NASDAQ,USD,2026-12-23
-INTC,Intel,Information Technology,NASDAQ,USD,2026-12-23
-QCOM,Qualcomm,Information Technology,NASDAQ,USD,2026-12-23
-INTU,Intuit,Information Technology,NASDAQ,USD,2026-12-23
-AMGN,Amgen,Health Care,NASDAQ,USD,2026-12-23
-HON,Honeywell,Industrials,NASDAQ,USD,2026-12-23
+ticker,name,sector,exchange,currency,as_of,effective_from,effective_to
+AAPL,Apple,Information Technology,NASDAQ,USD,2026-12-23,,
+MSFT,Microsoft,Information Technology,NASDAQ,USD,2026-12-23,,
+NVDA,NVIDIA,Information Technology,NASDAQ,USD,2026-12-23,,
+AMZN,Amazon,Consumer Discretionary,NASDAQ,USD,2026-12-23,,
+AVGO,Broadcom,Information Technology,NASDAQ,USD,2026-12-23,,
+META,Meta Platforms,Communication Services,NASDAQ,USD,2026-12-23,,
+GOOGL,Alphabet,Communication Services,NASDAQ,USD,2026-12-23,,
+TSLA,Tesla,Consumer Discretionary,NASDAQ,USD,2026-12-23,,
+COST,Costco,Consumer Staples,NASDAQ,USD,2026-12-23,,
+NFLX,Netflix,Communication Services,NASDAQ,USD,2026-12-23,,
+AMD,Advanced Micro Devices,Information Technology,NASDAQ,USD,2026-12-23,,
+PEP,PepsiCo,Consumer Staples,NASDAQ,USD,2026-12-23,,
+ADBE,Adobe,Information Technology,NASDAQ,USD,2026-12-23,,
+CSCO,Cisco,Information Technology,NASDAQ,USD,2026-12-23,,
+TMUS,T-Mobile US,Communication Services,NASDAQ,USD,2026-12-23,,
+INTC,Intel,Information Technology,NASDAQ,USD,2026-12-23,,
+QCOM,Qualcomm,Information Technology,NASDAQ,USD,2026-12-23,,
+INTU,Intuit,Information Technology,NASDAQ,USD,2026-12-23,,
+AMGN,Amgen,Health Care,NASDAQ,USD,2026-12-23,,
+HON,Honeywell,Industrials,NASDAQ,USD,2026-12-23,,

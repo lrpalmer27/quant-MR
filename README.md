@@ -35,21 +35,35 @@ its business is actually deteriorating. Most of the extra signals in this
 project exist to tell the two apart — trend and momentum filters,
 capitulation clues (volume spikes, weak closes), position sizing by
 volatility (ATR), and halving exposure when the whole market is in a
-downtrend. See [docs/STRATEGY.md](docs/STRATEGY.md) for the full rules and
-the A–F variants we compare.
+downtrend. Phase 2 added three more guardrails:
+
+- **Quality filter (variant G)** — is the business actually healthy?
+  Profitable, not drowning in debt, generating free cash flow. A dip in a
+  deteriorating business is a falling knife, not a bargain.
+- **Earnings veto (variant H)** — no buying within 5 days of an earnings
+  report, and open positions exit before the report. A drop into earnings
+  is a coin flip on news, not a panic to fade.
+- **Point-in-time constituents** — backtests only buy tickers that were
+  actually index members on that date (when the constituent file carries
+  effective dates), so removed/failed companies stop silently vanishing
+  from history.
+
+See [docs/STRATEGY.md](docs/STRATEGY.md) for the full rules and the
+variants we compare.
 
 ## How the pieces fit together
 
 ```
-download prices ──► compute signals ──► rank candidates ──► size positions
-   (yfinance,        (RSI, z-score,      (percentile score,   (ATR-based,
-    CSV cache)        trend, momentum…)   sector cap)         regime dial)
+download data ────► compute signals ──► rank candidates ──► size positions
+ (prices + funda-    (RSI, z-score,      (percentile score,   (ATR-based,
+  mentals/earnings,   trend, momentum,    sector cap)         regime dial)
+  CSV caches)         quality, earnings)
                                                               │
         ┌─────────────────────────────────────────────────────┘
         ▼
   scan (today's candidates + plain-English reasons)
   backtest (replay history: signal at close, fill next open, costs included)
-  compare (variants A–F side by side)   dashboard (Streamlit, local)
+  compare (variants A–H side by side)   dashboard (Streamlit, local)
         │
         ▼
   SQLite: immutable signal snapshots + saved runs (never rewritten)
@@ -58,7 +72,7 @@ download prices ──► compute signals ──► rank candidates ──► si
 - `src/dipbuyer/` — the engine (indicators, signals, scoring, portfolio,
   backtester, metrics), with a thin CLI and Streamlit app on top. The core
   has no UI dependencies, so you can experiment in notebooks/scripts.
-- `config/variants.yaml` — strategy variants A–F as editable rules.
+- `config/variants.yaml` — strategy variants A–H (+GH) as editable rules.
 - `config/universes/` — index constituent lists (small **seed** lists;
   refresh before real use, see below).
 - `tests/` — synthetic-data tests, no network. `notebooks/` — experiments.
@@ -74,10 +88,11 @@ python -m venv .venv
 # macOS/Linux:  source .venv/bin/activate
 pip install -e .                  # or: pip install -r requirements.txt
 
-dipbuyer download-data --universe sp500     # cache ~10y of prices
+dipbuyer download-data --universe sp500     # cache ~10y of prices +
+                                            # fundamentals + earnings dates
 dipbuyer scan --universe sp500              # today's ranked dip candidates
 dipbuyer backtest --variant C --universe sp500 --start 2015-01-01
-dipbuyer compare --variants A B C D E F --universe sp500
+dipbuyer compare --variants A B C D E F G H --universe sp500
 streamlit run src/dipbuyer/app.py           # local dashboard
 ```
 
@@ -141,8 +156,12 @@ dipbuyer scan --universe tsx --date 2026-12-22 --offline   # cache only
 dipbuyer backtest --variant C --universe sp500 --start 2015-01-01 --end 2025-12-31
 dipbuyer backtest --variant C --universe sp500 --split-date 2021-01-01  # in/out of sample
 
-# Compare variants side by side.
-dipbuyer compare --variants A B C D E F --universe sp500
+# Compare variants side by side. G = C + quality filter,
+# H = C + earnings veto, GH = both. G/H read data/fundamentals.csv and
+# data/earnings.csv (cached by download-data); scans/backtests never
+# fetch them live, so runs stay reproducible offline.
+dipbuyer compare --variants A B C D E F G H --universe sp500
+dipbuyer scan --universe sp500 --variant GH
 
 # Dashboard (Scanner / Backtest / Variants / Learn pages).
 streamlit run src/dipbuyer/app.py
@@ -154,19 +173,29 @@ ruff check .
 
 Global options `--config-dir` and `--data-dir` go before the subcommand.
 
-### Refreshing universe lists
+### Refreshing universe lists (incl. TSX)
 
 The CSVs in `config/universes/` are **small seed lists** (~20–30 names),
 not full index constituents — enough to run everything end-to-end, not
-enough for meaningful backtests. To get fuller S&P 500 / Nasdaq-100 lists:
+enough for meaningful backtests. To get fuller lists:
 
 ```bash
-python scripts/refresh_universes.py   # best effort from Wikipedia; fails gracefully
+python scripts/refresh_universes.py        # sp500 + nasdaq100 + tsx
+python scripts/refresh_universes.py tsx    # just TSX (S&P/TSX Composite/60 tables)
 ```
 
-TSX constituents have no stable free table; edit `config/universes/tsx.csv`
-by hand. Columns: `ticker,name,sector,exchange,currency,as_of`. The
-`as_of` date matters: point-in-time constituent lists are a Phase 2 item.
+Best effort from Wikipedia; fails gracefully (exit 2, files untouched) if
+the network, page layout, or an HTML parser (`lxml` or
+`html5lib`+`beautifulsoup4`, needed by `pandas.read_html`) is unavailable.
+TSX symbols are converted to Yahoo form (`RY` → `RY.TO`, `CTC.A` →
+`CTC-A.TO`). Manual fallback: edit `config/universes/tsx.csv` by hand.
+
+Columns: `ticker,name,sector,exchange,currency,as_of,effective_from,
+effective_to`. The effective dates are point-in-time membership (both
+inclusive, blank = open-ended; a ticker may have several rows). A refresh
+preserves history: removed tickers get `effective_to` = yesterday, new
+ones `effective_from` = today. Repeated refreshes build real membership
+history; a single fresh list is still today's constituents for the past.
 
 ## Adding a signal or variant
 
@@ -178,15 +207,23 @@ by hand. Columns: `ticker,name,sector,exchange,currency,as_of`. The
   (row t may only use data up to t).
 - **New data provider:** implement the `PriceProvider` protocol in
   `src/dipbuyer/data/provider.py` (long-format OHLCV contract) and pass it
-  to `CachedProvider`. Fundamentals/earnings providers are Phase 2 stubs
-  that honestly return "unknown" today.
+  to `CachedProvider`. Fundamentals/earnings follow the same pattern:
+  `FundamentalsProvider` / `EarningsProvider` protocols, CSV caches in
+  `data/fundamentals.csv` / `data/earnings.csv`, yfinance fetchers in
+  `src/dipbuyer/data/fundamentals.py`. You can also hand-edit those CSVs
+  (e.g. backfill dated fundamentals snapshots) — `as_of` is the first
+  decision date a row may be used for.
 
 ## Limitations — read before trusting numbers
 
-- **Survivorship bias.** Backtests use *today's* index constituents.
-  Companies that failed or were delisted are missing, which flatters
-  results. The CLI prints this warning on every backtest. Use results to
-  compare variants against each other, not as expected returns.
+- **Survivorship bias — partly fixed, honestly labelled.** If the
+  constituent file carries effective-date ranges covering the backtest
+  window, entries only happen for tickers that were members that day
+  (including since-removed ones) and the warning is replaced with a
+  point-in-time note. The shipped seed lists have blank effective dates,
+  so they still trigger the warning, and even a dated file cannot prove
+  no removed ticker was omitted entirely. Use results to compare
+  variants against each other, not as expected returns.
 - **Seed universes.** Until you refresh them, scans/backtests cover only
   the seed names.
 - **yfinance is unofficial.** Yahoo may rate-limit, change formats, or
@@ -196,11 +233,24 @@ by hand. Columns: `ticker,name,sector,exchange,currency,as_of`. The
 - **Costs are modeled, taxes are not.** Default 5 bps slippage/spread per
   side, 0 commission, fractional shares, fills at next open. Short holds
   mean real spreads and taxes matter more than the model suggests.
-- **No fundamentals or earnings data yet** (Phase 2). The quality filter
-  and earnings veto exist as config flags but stay off; the scanner flags
-  "earnings date unknown" rather than guessing. News-driven drops are
-  information, not overreaction — check candidates manually.
-- **Overfitting risk.** Variants A–F are a handful of sensible rule sets,
+- **Fundamentals are current snapshots, stamped honestly.** yfinance
+  `info` gives today's profitability/leverage/FCF, so each cached row is
+  `as_of` its fetch date and is *invisible* to earlier backtest
+  decisions. Consequence: variant G backtests over past years mostly see
+  "quality unknown" (and therefore don't buy) until snapshots accumulate
+  or you backfill dated rows by hand. That is point-in-time discipline
+  working as intended — the alternative (applying today's healthy
+  numbers to 2018 decisions) is look-ahead bias. What this does *not*
+  fix: restated financials, and ratios for banks/insurers where
+  debt/equity and FCF mean something different.
+- **Earnings dates assume the calendar was known in advance.** Earnings
+  are normally scheduled weeks ahead, so cached dates are used for past
+  decisions too; Yahoo doesn't tell us when each date was announced
+  (`known_from` exists in the CSV if you ever have that data). Unknown
+  earnings never veto and are flagged "earnings date unknown" — check
+  candidates manually; news-driven drops are information, not
+  overreaction.
+- **Overfitting risk.** Variants A–H are a handful of sensible rule sets,
   not a parameter sweep. If you sweep, use `--split-date` out-of-sample
   checks and forward paper-trading before believing anything.
 - **Paper only.** Nothing here places trades or gives financial advice.
@@ -218,13 +268,14 @@ optional extra), [backtesting.py](https://github.com/kernc/backtesting.py)
 ranking, Rank IC), [OpenBB](https://github.com/OpenBB-finance/OpenBB)
 (data-provider abstraction), [QuantStats](https://github.com/ranaroussi/quantstats)
 (tear-sheet metrics), [yfinance](https://github.com/ranaroussi/yfinance)
-(Phase 1 data), [pandas-ta-classic](https://github.com/xgboosted/pandas-ta-classic)
+(price + fundamentals/earnings data), [pandas-ta-classic](https://github.com/xgboosted/pandas-ta-classic)
 (indicator formulas). The only idea borrowed from LLM-agent projects
 (TradingAgents, ai-hedge-fund) is the signal format: direction + score +
 human-readable reasoning. The engine itself is deterministic and non-agentic.
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md): Phase 2 fundamentals/earnings +
-point-in-time constituents, Phase 3 per-friend paper-trade leaderboard,
-Phase 4 scheduled scans/alerts, Phase 5 research extras.
+See [docs/PLAN.md](docs/PLAN.md): Phase 2 (fundamentals/earnings +
+point-in-time constituents + TSX refresh) is done; Phase 3 per-friend
+paper-trade leaderboard is next, then Phase 4 scheduled scans/alerts,
+Phase 5 research extras.

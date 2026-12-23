@@ -1,38 +1,42 @@
 # Roadmap
 
-Phase 1 (this PR): deterministic engine, scanner, backtester, CLI,
+Phase 1 (merged): deterministic engine, scanner, backtester, CLI,
 Streamlit dashboard, variants A–F, SQLite snapshots/runs, tests, docs.
 Local-first, paper only, no agents, no broker.
+
+Phase 2 (this PR): fundamentals quality filter (variant G), earnings
+veto (variant H, GH = both), point-in-time constituents, TSX refresh.
+Next: Phase 3.
 
 Each phase below is written as future GitHub issues with acceptance
 criteria. Build in order; each phase should stay usable on its own.
 
-## Phase 2 — Better data, fewer falling knives
+## Phase 2 — Better data, fewer falling knives ✅ done
 
-### Issue: Fundamentals quality filter
+### Issue: Fundamentals quality filter ✅
 Wire a real `FundamentalsProvider` (profitability, leverage, FCF) behind
 the existing interface; enable `require_quality` in a new variant.
 Acceptance: quality score is point-in-time (no look-ahead from restated
 financials), unknown stays unknown, variant G = C + quality compared
 against C out-of-sample.
 
-### Issue: Earnings calendar veto
+### Issue: Earnings calendar veto ✅
 Wire an `EarningsProvider`; enable `earnings_veto` so candidates with
 earnings within 5 days are flagged/vetoed and open positions exit before
 earnings. Acceptance: no fabricated dates, veto reason shown in scan
 output, backtest variant comparison with/without veto.
 
-### Issue: Point-in-time index constituents
+### Issue: Point-in-time index constituents ✅
 Store constituent lists with effective-date ranges and make the backtester
 use the list that was current on each date. Acceptance: survivorship
 warning removed only for universes with point-in-time coverage; a test
 proves a delisted ticker is tradable before its removal date and not after.
 
-### Issue: Full TSX constituent refresh
+### Issue: Full TSX constituent refresh ✅
 Documented, repeatable way to refresh `config/universes/tsx.csv`.
 Acceptance: one command or a short manual procedure in README; as_of updated.
 
-## Phase 3 — Friends, paper trades, leaderboard
+## Phase 3 — Friends, paper trades, leaderboard (next)
 
 ### Issue: Paper-trade tracking per friend
 Record paper entries/exits per owner (storage table exists), mark to

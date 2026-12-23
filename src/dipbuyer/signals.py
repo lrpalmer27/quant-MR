@@ -100,6 +100,16 @@ def explain_row(row: pd.Series, config: StrategyConfig) -> list[str]:
     streak = row.get("down_streak")
     if pd.notna(streak) and streak >= 3:
         reasons.append(f"{int(streak)} down closes in a row")
+    status = row.get("quality_status")
+    if isinstance(status, str) and status:
+        score = row.get("quality_score")
+        score_text = f" {float(score):.2f}" if pd.notna(score) else ""
+        reasons.append(f"quality {status}{score_text}")
+    days = row.get("earnings_days")
+    if pd.notna(days):
+        reasons.append(
+            f"earnings in {int(float(days))}d ({row.get('next_earnings_date')})"
+        )
     return reasons
 
 
@@ -117,8 +127,22 @@ def risk_flags(row: pd.Series, atr_pct_top_decile: float | None = None) -> list[
         flags.append("ATR% in top decile of universe (very jumpy)")
     if not bool(row.get("above_sma200", False)):
         flags.append("below 200-day SMA")
-    # Phase 2 data: honestly unknown, never fabricated.
-    flags.append("earnings date unknown (Phase 2)")
+    if "in_universe" in row and not bool(row.get("in_universe")):
+        flags.append("not an index member on this date")
+    status = row.get("quality_status")
+    if status == "fail":
+        flags.append(f"quality filter failed: {row.get('quality_reasons') or ''}".strip())
+    elif status == "unknown" or status is None:
+        flags.append("quality unknown (no point-in-time fundamentals)")
+    days = row.get("earnings_days")
+    if pd.notna(days):
+        if float(days) <= 5:
+            flags.append(
+                f"earnings in {int(float(days))}d ({row.get('next_earnings_date')})"
+            )
+    else:
+        # Honestly unknown, never fabricated.
+        flags.append("earnings date unknown")
     return flags
 
 
@@ -128,6 +152,9 @@ def snapshot_for_date(
     config: StrategyConfig,
     min_dollar_volume: float,
     as_of: pd.Timestamp | None = None,
+    *,
+    fundamentals_provider=None,
+    earnings_provider=None,
 ) -> pd.DataFrame:
     """One day's scored, eligibility-marked snapshot for the whole universe.
 
@@ -135,8 +162,17 @@ def snapshot_for_date(
     row per ticker on or before ``as_of`` is used. Explanations and risk
     flags are attached here so CLI, dashboard, storage, and backtester all
     show identical reasoning.
+
+    Phase 2: index membership is point-in-time (``in_universe`` marks
+    tickers that were members on the decision date; non-members can still
+    be *exited* if held, but never entered). Fundamentals/earnings come
+    from the optional providers, queried as of the decision date so
+    future-dated data cannot leak in; without providers both are
+    honestly "unknown".
     """
+    from dipbuyer.quality import assess_quality
     from dipbuyer.scoring import mark_eligibility, score_snapshot
+    from dipbuyer.universe import member_tickers_on, normalize_constituents
 
     if len(indicator_frame) == 0:
         return indicator_frame.copy()
@@ -147,11 +183,49 @@ def snapshot_for_date(
         return df
     latest_idx = df.groupby("ticker")["date"].idxmax()
     snapshot = df.loc[latest_idx].copy()
+    decision_date = (
+        pd.Timestamp(as_of).date() if as_of is not None
+        else pd.Timestamp(snapshot["date"].max()).date()
+    )
+
+    constituents = normalize_constituents(constituents)
+    members = member_tickers_on(constituents, decision_date)
+    snapshot["in_universe"] = snapshot["ticker"].isin(members)
 
     meta = constituents[["ticker", "name", "sector"]].drop_duplicates("ticker")
     snapshot = snapshot.merge(meta, on="ticker", how="left")
     snapshot["sector"] = snapshot["sector"].fillna("Unknown")
     snapshot["name"] = snapshot["name"].fillna(snapshot["ticker"])
+
+    quality_status, quality_score, quality_reasons, fundamentals_as_of = [], [], [], []
+    next_earnings, earnings_days = [], []
+    for ticker in snapshot["ticker"]:
+        record = (
+            fundamentals_provider.get_fundamentals(str(ticker), decision_date)
+            if fundamentals_provider is not None else None
+        )
+        assessment = assess_quality(record, config)
+        quality_status.append(assessment.status)
+        quality_score.append(
+            assessment.score if assessment.score is not None else float("nan")
+        )
+        quality_reasons.append("; ".join(assessment.reasons))
+        fundamentals_as_of.append(record.as_of.isoformat() if record else "")
+        earnings_date = (
+            earnings_provider.next_earnings_date(str(ticker), decision_date)
+            if earnings_provider is not None else None
+        )
+        next_earnings.append(earnings_date.isoformat() if earnings_date else "")
+        earnings_days.append(
+            float((earnings_date - decision_date).days)
+            if earnings_date else float("nan")
+        )
+    snapshot["quality_status"] = quality_status
+    snapshot["quality_score"] = quality_score
+    snapshot["quality_reasons"] = quality_reasons
+    snapshot["fundamentals_as_of"] = fundamentals_as_of
+    snapshot["next_earnings_date"] = next_earnings
+    snapshot["earnings_days"] = earnings_days
 
     scored = mark_eligibility(
         score_snapshot(snapshot, config), config, min_dollar_volume
