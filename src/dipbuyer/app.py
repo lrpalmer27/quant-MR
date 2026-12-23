@@ -1853,7 +1853,30 @@ def hurdle_page(ctx: Context) -> None:
                     f"median {pl['median_validate_excess_pp']:+.2f}pp, "
                     f"actual {pl['actual_validate_excess_pp']:+.2f}pp "
                     f"({pl['percentile']:.0f}th percentile).")
-    _next_step("Read docs/SEARCH.md for the verdict and what would be needed.")
+    # Trend/momentum sleeve (second search family, same hurdle).
+    mpath = CONFIG_DIR / "momentum-results.json"
+    if mpath.exists():
+        mres = _json.loads(mpath.read_text(encoding="utf-8"))
+        mfin = mres.get("finalists", [])
+        st.subheader("Trend/momentum sleeve")
+        if mfin:
+            mb = mfin[0]
+            st.write(
+                f"Best finalist validate {mb['validate']['excess_pp']:+.2f}pp, "
+                f"test {mb['test']['excess_pp']:+.2f}pp — clears mechanically "
+                "only in hindsight stock universes (today's winners; "
+                "random-pick placebo also beats SPY there). Clean "
+                "sector-ETF universe: below hurdle. Not adoption "
+                "evidence — paper/forward-test only. "
+                "See docs/MOMENTUM.md.")
+            mrows = [{
+                "Config": r["describe"],
+                "Train excess pp": round(r["train"]["excess_pp"], 2),
+                "Validate excess pp": round(r["validate"]["excess_pp"], 2),
+                "TEST excess pp": round(r["test"]["excess_pp"], 2),
+            } for r in mfin]
+            st.dataframe(pd.DataFrame(mrows), hide_index=True)
+    _next_step("Read docs/SEARCH.md and docs/MOMENTUM.md for verdicts.")
 
 
 def landing_page(ctx: Context) -> None:
