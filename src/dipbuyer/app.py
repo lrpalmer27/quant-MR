@@ -52,6 +52,12 @@ PAGES = [
     "Did past signals work?",
     "Which version is best?",
     "Can we beat the S&P by 5%?",
+    "Moonshot: leveraged ETF trend",
+    "Moonshot: HFEA leveraged risk parity",
+    "Moonshot: crypto trend",
+    "Moonshot: concentrated momentum",
+    "Moonshot: short volatility",
+    "Moonshot: vol-target leverage",
     "How it works",
 ]
 PAGE_OLD_NAMES = {
@@ -1879,6 +1885,76 @@ def hurdle_page(ctx: Context) -> None:
     _next_step("Read docs/SEARCH.md and docs/MOMENTUM.md for verdicts.")
 
 
+MOONSHOT_PAGES = {
+    "Moonshot: leveraged ETF trend": "lev_trend",
+    "Moonshot: HFEA leveraged risk parity": "hfea",
+    "Moonshot: crypto trend": "crypto",
+    "Moonshot: concentrated momentum": "conc_momentum",
+    "Moonshot: short volatility": "short_vol",
+    "Moonshot: vol-target leverage": "vol_target",
+}
+
+
+def moonshot_page(ctx: Context, study: str) -> None:
+    """One moonshot family: answer first, folds, ticket, what kills it."""
+    import json as _json
+
+    from dipbuyer.moonshot import STUDY_INFO
+
+    title, plain, kills = STUDY_INFO[study]
+    _page_header(title)
+    path = CONFIG_DIR / "moonshot-results.json"
+    if not path.exists():
+        _answer("Not run yet — run `dipbuyer moonshot` locally.")
+        _next_step("Run the studies, then reload this page.")
+        return
+    result = _json.loads(path.read_text(encoding="utf-8"))
+    rows = [r for r in result["results"] if r["study"] == study]
+    if not rows:
+        _answer("No variants for this study yet.")
+        return
+    best = max(rows, key=lambda r: r["metrics"]["test"]["excess_pp"])
+    m = best["metrics"]
+    clears = best["clears_10pp_test"]
+    _answer(
+        f"{'Clears +10pp on the test fold' if clears else 'Does not clear +10pp on the test fold'}"
+        f" — best: {best['name']}, test {m['test']['excess_pp']:+.1f}pp/yr, "
+        f"worst fall {m['full']['max_dd']:.0%}.")
+    st.write(plain)
+    _tiles([
+        ("Test excess", f"{m['test']['excess_pp']:+.1f}pp/yr", "bar +10pp"),
+        ("Worst fall", f"{m['full']['max_dd']:.0%}",
+         f"worst year {(m['full']['worst_year'] or 0):.0%}"),
+        ("$1,000 became", f"${m['full']['growth_1000']:,.0f}",
+         f"SPY ${m['full']['spy_growth_1000']:,.0f}"),
+    ])
+    st.write(f"**What kills it:** {kills}")
+    table = [{
+        "Variant": r["name"],
+        "Train pp": round(r["metrics"]["train"]["excess_pp"], 1),
+        "Validate pp": round(r["metrics"]["validate"]["excess_pp"], 1),
+        "TEST pp": round(r["metrics"]["test"]["excess_pp"], 1),
+        "CAGR": f"{r['metrics']['full']['cagr']:.1%}",
+        "Max DD": f"{r['metrics']['full']['max_dd']:.0%}",
+        "Sharpe": round(r["metrics"]["full"]["sharpe"], 2),
+    } for r in rows]
+    st.dataframe(pd.DataFrame(table), hide_index=True)
+    st.subheader("Today's ticket ($1,000)")
+    for leg in best["ticket"]:
+        st.write(f"BUY {leg['shares']:.3f} shares of {leg['ticker']} "
+                 f"@ ~${leg['price']:,.2f} = ${leg['dollars']:,.0f}")
+    with _details():
+        for r in rows:
+            st.write(f"**{r['name']}** — {r['rules']} "
+                     f"(from {r['start']}, turnover "
+                     f"{r['metrics']['full']['turnover_total']:.0f}x, "
+                     f"recovery {r['metrics']['full']['recovery_years'] or 'not yet'})")
+        st.caption("Fixed published-style rules; test fold 2023-latest "
+                   "seen in earlier searches. Full review: "
+                   "docs/MOONSHOT.md. Paper only.")
+    _next_step("Paper-track before any real money — drawdowns are real.")
+
+
 def landing_page(ctx: Context) -> None:
     _page_header("Watchlist")
     _answer("Matched pairs checked daily for buy/sell opportunities.")
@@ -1895,6 +1971,12 @@ def landing_page(ctx: Context) -> None:
         ("Is the ranking real?", "Do top scores beat bottom scores later?"),
         ("Which version is best?", "Compare rule versions."),
         ("Can we beat the S&P by 5%?", "Recursive search vs do-nothing SPY."),
+        ("Moonshot: leveraged ETF trend", "3x fund in uptrend, bills in downtrend."),
+        ("Moonshot: HFEA leveraged risk parity", "3x stocks + 3x bonds."),
+        ("Moonshot: crypto trend", "BTC/ETH above 200-day average only."),
+        ("Moonshot: concentrated momentum", "Top 3-5 winners only."),
+        ("Moonshot: short volatility", "Sell insurance, tail risk."),
+        ("Moonshot: vol-target leverage", "Lever when calm, gated by trend."),
         ("Did past signals work?", "Journaled buy/sell outcomes."),
         ("How it works", "Play with the pattern; glossary."),
     ]
@@ -2028,6 +2110,8 @@ def main() -> None:
         compare_page(ctx)
     elif page == "Can we beat the S&P by 5%?":
         hurdle_page(ctx)
+    elif page in MOONSHOT_PAGES:
+        moonshot_page(ctx, MOONSHOT_PAGES[page])
     else:
         learn_page(ctx)
 

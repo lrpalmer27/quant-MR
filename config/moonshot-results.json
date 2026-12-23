@@ -1,0 +1,1347 @@
+{
+ "bar_pp": 10.0,
+ "capital": 1000,
+ "variants_logged": 24,
+ "results": [
+  {
+   "study": "lev_trend",
+   "name": "TQQQ buy-hold (control)",
+   "rules": "Hold TQQQ always. Ruin-risk control.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.4801163386509333,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 34.744691828365525,
+     "max_dd": -0.58082755075816
+    },
+    "validate": {
+     "cagr": -0.08513065327053249,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -15.798139531774492,
+     "max_dd": -0.8165984871367223
+    },
+    "test": {
+     "cagr": 0.6183491494040092,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 42.35966462352143,
+     "max_dd": -0.5804007311896148
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.389924769395126,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 25.3690346096517,
+     "max_dd": -0.8165984871367223,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.7909001056762295,
+     "sharpe": 0.8460632109169237,
+     "growth_1000": 264102.91375808755,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 1.0,
+     "cost_drag": 0.0005
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "TQQQ",
+     "weight": 1.0,
+     "shares": 18.4535896907575,
+     "dollars": 1000.0,
+     "price": 54.189998626708984
+    }
+   ],
+   "clears_10pp_test": true
+  },
+  {
+   "study": "conc_momentum",
+   "name": "Nasdaq-seed top3 6m (HINDSIGHT universe)",
+   "rules": "Monthly top-3 of today's Nasdaq seed list \u2014 survivorship flattered, labelled.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.42262614187316627,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 28.995672150588824,
+     "max_dd": -0.4325687532262339
+    },
+    "validate": {
+     "cagr": 0.3138447875533408,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 24.099404550612835,
+     "max_dd": -0.48126926991309915
+    },
+    "test": {
+     "cagr": 0.5056491864138402,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 31.089668324504526,
+     "max_dd": -0.38104103042726134
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.42451551396841003,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 28.8281090669801,
+     "max_dd": -0.48126926991309915,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.31342765529895056,
+     "sharpe": 1.1559190220805695,
+     "growth_1000": 400484.27735243563,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 120.99999999999999,
+     "cost_drag": 0.0605
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "AAPL",
+     "weight": 0.3333333333333333,
+     "shares": 0.974630343602406,
+     "dollars": 333.3333333333333,
+     "price": 342.010009765625
+    },
+    {
+     "ticker": "AMGN",
+     "weight": 0.3333333333333333,
+     "shares": 0.7090237378412425,
+     "dollars": 333.3333333333333,
+     "price": 470.1300048828125
+    },
+    {
+     "ticker": "COST",
+     "weight": 0.3333333333333333,
+     "shares": 0.3234487214536367,
+     "dollars": 333.3333333333333,
+     "price": 1030.56005859375
+    }
+   ],
+   "clears_10pp_test": true
+  },
+  {
+   "study": "lev_trend",
+   "name": "TQQQ trend150",
+   "rules": "Hold TQQQ while QQQ > SMA150, else BIL.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.3008048590468344,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 16.813543867955637,
+     "max_dd": -0.501562794939145
+    },
+    "validate": {
+     "cagr": 0.3245069610205793,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 25.16562189733669,
+     "max_dd": -0.5496226203875034
+    },
+    "test": {
+     "cagr": 0.4322891746104036,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 23.75366714416087,
+     "max_dd": -0.3818026746385369
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.33845417437506686,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 20.221975107645783,
+     "max_dd": -0.5496226203875034,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.32448384350721504,
+     "sharpe": 0.8709462898333299,
+     "growth_1000": 139386.6861299378,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 241.0,
+     "cost_drag": 0.12050000000000001
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": true
+  },
+  {
+   "study": "lev_trend",
+   "name": "TQQQ trend200",
+   "rules": "Hold TQQQ while QQQ > SMA200, else BIL. Daily check.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.2351035416048155,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 10.243412123753748,
+     "max_dd": -0.5630039510367819
+    },
+    "validate": {
+     "cagr": 0.26688159200801054,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 19.403084996079812,
+     "max_dd": -0.5495732373198026
+    },
+    "test": {
+     "cagr": 0.3746977283845534,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 17.994522521575853,
+     "max_dd": -0.44655335009445296
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.27571380433277337,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 13.947938103416435,
+     "max_dd": -0.5630039510367819,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.4307530773651814,
+     "sharpe": 0.7561420207495416,
+     "growth_1000": 61814.568583073706,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 225.0,
+     "cost_drag": 0.11250000000000002
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": true
+  },
+  {
+   "study": "crypto",
+   "name": "BTC 200DMA",
+   "rules": "Hold BTC while > SMA200, else BIL.",
+   "start": "2015-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.4292437587593425,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 29.657433839206448,
+     "max_dd": -0.6361202507134849
+    },
+    "validate": {
+     "cagr": 0.4440632100378541,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 37.12124679906417,
+     "max_dd": -0.5621562818043484
+    },
+    "test": {
+     "cagr": 0.29772261340148987,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 10.297011023269498,
+     "max_dd": -0.3085072671080161
+    },
+    "full": {
+     "start": "2015-01-02",
+     "end": "2026-12-21",
+     "cagr": 0.6117346206786591,
+     "spy_cagr": 0.13066458286127913,
+     "excess_pp": 48.107003781738,
+     "max_dd": -0.6361202507134849,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.476523382584921,
+     "sharpe": 1.1612034406817007,
+     "growth_1000": 299230.6737256875,
+     "spy_growth_1000": 4335.532771532754,
+     "recovery_years": null,
+     "turnover_total": 121.0,
+     "cost_drag": 0.060500000000000005
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": true
+  },
+  {
+   "study": "lev_trend",
+   "name": "QLD trend200",
+   "rules": "Hold QLD while QQQ > SMA200, else BIL. Daily check.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.1530621752445933,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 2.039275487731529,
+     "max_dd": -0.4313552260508946
+    },
+    "validate": {
+     "cagr": 0.210515348706783,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 13.766460665957059,
+     "max_dd": -0.40368314556931106
+    },
+    "test": {
+     "cagr": 0.2933036158035951,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 9.85511126348002,
+     "max_dd": -0.3064007909438633
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.1968970542583095,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 6.066263095970048,
+     "max_dd": -0.4313552260508946,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.31000081274458935,
+     "sharpe": 0.7312094173828049,
+     "growth_1000": 20989.861880711436,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 225.0,
+     "cost_drag": 0.11250000000000002
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "crypto",
+   "name": "BTC buy-hold (control)",
+   "rules": "Hold BTC always.",
+   "start": "2015-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.3178364915945302,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 18.51670712272522,
+     "max_dd": -0.8303625055816857
+    },
+    "validate": {
+     "cagr": 0.334524948606425,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 26.16742065592126,
+     "max_dd": -0.7663456370856909
+    },
+    "test": {
+     "cagr": 0.2853310674628813,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 9.05785642940864,
+     "max_dd": -0.6473936150093142
+    },
+    "full": {
+     "start": "2015-01-02",
+     "end": "2026-12-21",
+     "cagr": 0.5149351084870961,
+     "spy_cagr": 0.13066458286127913,
+     "excess_pp": 38.4270525625817,
+     "max_dd": -0.8303625055816857,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.744633643811023,
+     "sharpe": 0.9618853099696013,
+     "growth_1000": 142792.85426508597,
+     "spy_growth_1000": 4335.532771532754,
+     "recovery_years": null,
+     "turnover_total": 1.0,
+     "cost_drag": 0.0005
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BTC-USD",
+     "weight": 1.0,
+     "shares": 0.0222299679766891,
+     "dollars": 1000.0,
+     "price": 44984.3203125
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "crypto",
+   "name": "BTC 200DMA vol-cap 40%",
+   "rules": "BTC trend, sized to 40% vol cap, rest BIL.",
+   "start": "2015-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.30561515841748044,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 17.294573805020242,
+     "max_dd": -0.29790605072437426
+    },
+    "validate": {
+     "cagr": 0.3198033599956316,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 24.695261794841915,
+     "max_dd": -0.35760077383746947
+    },
+    "test": {
+     "cagr": 0.24449714295050007,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 4.974463978170518,
+     "max_dd": -0.2803540591332583
+    },
+    "full": {
+     "start": "2015-01-02",
+     "end": "2026-12-21",
+     "cagr": 0.44084688151757967,
+     "spy_cagr": 0.13066458286127913,
+     "excess_pp": 31.018229865630055,
+     "max_dd": -0.4310774079584999,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.17748327201887149,
+     "sharpe": 1.2551169798332302,
+     "growth_1000": 78451.61148659176,
+     "spy_growth_1000": 4335.532771532754,
+     "recovery_years": null,
+     "turnover_total": 116.2366028134346,
+     "cost_drag": 0.0581183014067173
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "lev_trend",
+   "name": "UPRO trend200",
+   "rules": "Hold UPRO while SPY > SMA200, else BIL. Daily check.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.1868406645211187,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 5.417124415384067,
+     "max_dd": -0.5183427086962605
+    },
+    "validate": {
+     "cagr": 0.11300453039668734,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 4.015378834947492,
+     "max_dd": -0.45376244931682763
+    },
+    "test": {
+     "cagr": 0.24376926458314085,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 4.901676141434597,
+     "max_dd": -0.2820231322088602
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.18818878822234808,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 5.195436492373906,
+     "max_dd": -0.5183427086962605,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.3971454471685554,
+     "sharpe": 0.6720732375971279,
+     "growth_1000": 18548.039796763,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 189.0,
+     "cost_drag": 0.0945
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "lev_trend",
+   "name": "TQQQ trend200 half-size",
+   "rules": "50% TQQQ while QQQ > SMA200, else BIL (~1.5x exposure).",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.13901359675673142,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 0.6344176389453393,
+     "max_dd": -0.32394023488054746
+    },
+    "validate": {
+     "cagr": 0.17482418279300793,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 10.19734407457955,
+     "max_dd": -0.3133492672146303
+    },
+    "test": {
+     "cagr": 0.23993951638152544,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 4.518701321273055,
+     "max_dd": -0.23461072660047544
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.16990187592108952,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 3.36674526224805,
+     "max_dd": -0.32394023488054746,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.23482903245977382,
+     "sharpe": 0.7853799612736898,
+     "growth_1000": 14263.085536342149,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 113.0,
+     "cost_drag": 0.05650000000000001
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "hfea",
+   "name": "HFEA 70/30 quarterly",
+   "rules": "70% UPRO + 30% TMF, reset quarterly.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.3323886959750184,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 19.971927560774038,
+     "max_dd": -0.40276214279811495
+    },
+    "validate": {
+     "cagr": -0.02742585479028181,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -10.027659683749423,
+     "max_dd": -0.6653507663140714
+    },
+    "test": {
+     "cagr": 0.23676993426692539,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 4.20174310981305,
+     "max_dd": -0.39826581811408934
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.24078016647892087,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 10.454574318031185,
+     "max_dd": -0.6653507663140714,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.6184054404616806,
+     "sharpe": 0.8173927593956059,
+     "growth_1000": 38624.551404883474,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 66.086999849233,
+     "cost_drag": 0.033036167923478965
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "TMF",
+     "weight": 0.36022053332553916,
+     "shares": 12.733139684270117,
+     "dollars": 360.2205333255392,
+     "price": 28.290000915527344
+    },
+    {
+     "ticker": "UPRO",
+     "weight": 0.639779466674461,
+     "shares": 5.191329744923221,
+     "dollars": 639.779466674461,
+     "price": 123.23999786376953
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "vol_target",
+   "name": "Vol-target 25% max 3x ungated",
+   "rules": "Leverage = 25%/vol capped 3x, no trend gate.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.2042465626283927,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 7.157714226111467,
+     "max_dd": -0.30356317476199857
+    },
+    "validate": {
+     "cagr": 0.09644910667914952,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 2.3598364631937097,
+     "max_dd": -0.31687190478838834
+    },
+    "test": {
+     "cagr": 0.20664638430757054,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": 1.1893881138775653,
+     "max_dd": -0.2944590172812688
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.18641677988681282,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 5.01823565882038,
+     "max_dd": -0.31687190478838834,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.25754274287565837,
+     "sharpe": 0.7821557937681519,
+     "growth_1000": 18085.0739640242,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 305.2393316063808,
+     "cost_drag": 0.15251230816512612
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 0.06261399667714884,
+     "shares": 0.683708183285016,
+     "dollars": 62.61399667714884,
+     "price": 91.58000183105469
+    },
+    {
+     "ticker": "SPY",
+     "weight": 0.9373860033228512,
+     "shares": 1.2814923557062377,
+     "dollars": 937.3860033228511,
+     "price": 731.47998046875
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "lev_trend",
+   "name": "SSO trend200",
+   "rules": "Hold SSO while SPY > SMA200, else BIL. Daily check.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.13449484279389368,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 0.18254224266156527,
+     "max_dd": -0.3822574527924243
+    },
+    "validate": {
+     "cagr": 0.0925781325243138,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 1.972739047710137,
+     "max_dd": -0.3256322914019113
+    },
+    "test": {
+     "cagr": 0.1906325641905533,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -0.41199389782415885,
+     "max_dd": -0.1943214171513764
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.140934412150443,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 0.46999888518339805,
+     "max_dd": -0.3822574527924243,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.28212833142359306,
+     "sharpe": 0.6816441895684338,
+     "growth_1000": 9328.159180967481,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 189.0,
+     "cost_drag": 0.0945
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "short_vol",
+   "name": "SVXY buy-hold (control)",
+   "rules": "Hold SVXY (-0.5x VIX futures) always. Tail-risk control.",
+   "start": "2012-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.11994739290404643,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -1.2722027463231589,
+     "max_dd": -0.9306851931239734
+    },
+    "validate": {
+     "cagr": -0.04156356610856371,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -11.441430815577613,
+     "max_dd": -0.6218511588289014
+    },
+    "test": {
+     "cagr": 0.17469242045265032,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -2.0060082716144567,
+     "max_dd": -0.46447059780943645
+    },
+    "full": {
+     "start": "2012-01-03",
+     "end": "2026-12-21",
+     "cagr": 0.09822693532255111,
+     "spy_cagr": 0.14366975158734419,
+     "excess_pp": -4.544281626479307,
+     "max_dd": -0.9524817321799466,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.9175181401178311,
+     "sharpe": 0.5315175017974754,
+     "growth_1000": 4053.1972709312076,
+     "spy_growth_1000": 7426.905438250952,
+     "recovery_years": null,
+     "turnover_total": 1.0,
+     "cost_drag": 0.0005
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "SVXY",
+     "weight": 1.0,
+     "shares": 17.97914453800428,
+     "dollars": 1000.0,
+     "price": 55.619998931884766
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "conc_momentum",
+   "name": "Sector ETF top5 12m (honest universe)",
+   "rules": "Monthly top-5 sector ETFs/QQQ by 12m return.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.11550613603055981,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -1.716328433671821,
+     "max_dd": -0.20208484663065773
+    },
+    "validate": {
+     "cagr": 0.1408253462782807,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 6.797460423106827,
+     "max_dd": -0.31341574446594145
+    },
+    "test": {
+     "cagr": 0.15750065067578944,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -3.7251852493005444,
+     "max_dd": -0.1657302301439516
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.1300846030436964,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": -0.6149820254912619,
+     "max_dd": -0.31341574446594145,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.0683611912158485,
+     "sharpe": 0.809975646484812,
+     "growth_1000": 7934.401252854111,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 54.2,
+     "cost_drag": 0.027100000000000003
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "XLB",
+     "weight": 0.2,
+     "shares": 4.094165941600848,
+     "dollars": 200.0,
+     "price": 48.849998474121094
+    },
+    {
+     "ticker": "XLE",
+     "weight": 0.2,
+     "shares": 3.303055367795727,
+     "dollars": 200.0,
+     "price": 60.54999923706055
+    },
+    {
+     "ticker": "XLK",
+     "weight": 0.2,
+     "shares": 1.186310008567513,
+     "dollars": 200.0,
+     "price": 168.58999633789062
+    },
+    {
+     "ticker": "XLP",
+     "weight": 0.2,
+     "shares": 2.2920008606894102,
+     "dollars": 200.0,
+     "price": 87.26000213623047
+    },
+    {
+     "ticker": "XLV",
+     "weight": 0.2,
+     "shares": 1.123216908582662,
+     "dollars": 200.0,
+     "price": 178.05999755859375
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "hfea",
+   "name": "HFEA 55/45 UPRO/TMF quarterly",
+   "rules": "55% UPRO + 45% TMF, reset quarterly (Hedgefundie).",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.31266629885134267,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 17.999687848406467,
+     "max_dd": -0.3463894038569172
+    },
+    "validate": {
+     "cagr": -0.07170404314684609,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -14.455478519405851,
+     "max_dd": -0.68333190308254
+    },
+    "test": {
+     "cagr": 0.14423705412331267,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -5.051544904548222,
+     "max_dd": -0.37131502123373394
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.1985995040091848,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 6.236508071057578,
+     "max_dd": -0.7088493470542097,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.6426221976740869,
+     "sharpe": 0.7686985261997713,
+     "growth_1000": 21501.284783044433,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 78.91494228548956,
+     "cost_drag": 0.03944956758927667
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "TMF",
+     "weight": 0.5180471735052552,
+     "shares": 18.312023921530454,
+     "dollars": 518.0471735052552,
+     "price": 28.290000915527344
+    },
+    {
+     "ticker": "UPRO",
+     "weight": 0.4819528264947448,
+     "shares": 3.9106851253559682,
+     "dollars": 481.9528264947448,
+     "price": 123.23999786376953
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "vol_target",
+   "name": "Vol-target 20% max 2x trend-gated",
+   "rules": "Leverage = 20%/realized vol capped 2x via UPRO/SPY blend; BIL below SMA200.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.12218760801385975,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -1.0481812353418274,
+     "max_dd": -0.20881308765403261
+    },
+    "validate": {
+     "cagr": 0.08189453384126888,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 0.9043791794056455,
+     "max_dd": -0.18356021583986837
+    },
+    "test": {
+     "cagr": 0.13905740254224952,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -5.569510062654537,
+     "max_dd": -0.16636692419719723
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.12002928191642503,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": -1.6205141382183985,
+     "max_dd": -0.24508225745544798,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.17508045529370986,
+     "sharpe": 0.7199649828631496,
+     "growth_1000": 6819.832899633783,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 306.50830780402794,
+     "cost_drag": 0.15325415390201394
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "vol_target",
+   "name": "Vol-target 15% max 1.5x trend-gated",
+   "rules": "Leverage = 15%/vol capped 1.5x; BIL below SMA200.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.09577941329867778,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -3.689000706860024,
+     "max_dd": -0.16051512703090765
+    },
+    "validate": {
+     "cagr": 0.06544626482945914,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -0.740447721775328,
+     "max_dd": -0.13844130594462822
+    },
+    "test": {
+     "cagr": 0.12086489451183735,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -7.388760865695754,
+     "max_dd": -0.12181154800442273
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.09701082262748262,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": -3.92236006711264,
+     "max_dd": -0.18587715980516073,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.13196659409916345,
+     "sharpe": 0.750921632952717,
+     "growth_1000": 4797.692761699484,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 263.09783963636346,
+     "cost_drag": 0.13154891981818176
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "hfea",
+   "name": "HFEA 55/45 monthly",
+   "rules": "55% UPRO + 45% TMF, reset monthly.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.29811157654259346,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": 16.544215617531542,
+     "max_dd": -0.28588722237141895
+    },
+    "validate": {
+     "cagr": -0.0860895424288457,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -15.894028447605812,
+     "max_dd": -0.6795181893577467
+    },
+    "test": {
+     "cagr": 0.11521989834380686,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -7.953260482498803,
+     "max_dd": -0.3774340417705194
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.18076210943545679,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": 4.452768613684777,
+     "max_dd": -0.7056240819096726,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.6331430709394803,
+     "sharpe": 0.7291997921053344,
+     "growth_1000": 16679.35298090151,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 84.05694587590992,
+     "cost_drag": 0.04202064692935907
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "TMF",
+     "weight": 0.44193995349114945,
+     "shares": 15.62177232905584,
+     "dollars": 441.9399534911494,
+     "price": 28.290000915527344
+    },
+    {
+     "ticker": "UPRO",
+     "weight": 0.5580600465088505,
+     "shares": 4.528238041076035,
+     "dollars": 558.0600465088505,
+     "price": 123.23999786376953
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "short_vol",
+   "name": "SVXY only when SPY > SMA200",
+   "rules": "Full SVXY in uptrend, BIL otherwise.",
+   "start": "2012-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.02339338594338103,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -10.9276034423897,
+     "max_dd": -0.9306851931239732
+    },
+    "validate": {
+     "cagr": 0.013468794424066344,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -5.938194762314608,
+     "max_dd": -0.44174532897628527
+    },
+    "test": {
+     "cagr": 0.10042017407721415,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -9.433232909158074,
+     "max_dd": -0.38478429457720587
+    },
+    "full": {
+     "start": "2012-01-03",
+     "end": "2026-12-21",
+     "cagr": 0.07752837727259276,
+     "spy_cagr": 0.14366975158734419,
+     "excess_pp": -6.614137431475142,
+     "max_dd": -0.939332601619924,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.913106074857176,
+     "sharpe": 0.4927428137920639,
+     "growth_1000": 3050.5052672204006,
+     "spy_growth_1000": 7426.905438250952,
+     "recovery_years": null,
+     "turnover_total": 189.0,
+     "cost_drag": 0.0945
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "short_vol",
+   "name": "25% SVXY / 75% BIL monthly",
+   "rules": "Sized short-vol sleeve, monthly rebalance.",
+   "start": "2012-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.08686990424683483,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -4.5799516120443196,
+     "max_dd": -0.2750855769470293
+    },
+    "validate": {
+     "cagr": 0.010787503925337338,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": -6.206323812187509,
+     "max_dd": -0.16574896062951727
+    },
+    "test": {
+     "cagr": 0.08382566870693475,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -11.092683446186014,
+     "max_dd": -0.11229357193840372
+    },
+    "full": {
+     "start": "2012-01-03",
+     "end": "2026-12-21",
+     "cagr": 0.0773966360570284,
+     "spy_cagr": 0.14366975158734419,
+     "excess_pp": -6.6273115530315785,
+     "max_dd": -0.29593084663675406,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.2550997413260633,
+     "sharpe": 0.6596569488289318,
+     "growth_1000": 3044.939259030386,
+     "spy_growth_1000": 7426.905438250952,
+     "recovery_years": null,
+     "turnover_total": 36.65877044123973,
+     "cost_drag": 0.018327720716523725
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 0.7431822406896045,
+     "shares": 8.115114935907242,
+     "dollars": 743.1822406896044,
+     "price": 91.58000183105469
+    },
+    {
+     "ticker": "SVXY",
+     "weight": 0.2568177593103956,
+     "shares": 4.617363614567997,
+     "dollars": 256.81775931039556,
+     "price": 55.619998931884766
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "conc_momentum",
+   "name": "Sector ETF top3 6m (honest universe)",
+   "rules": "Monthly top-3 sector ETFs/QQQ by 6m return, equal weight.",
+   "start": "2010-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.11593852299036445,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -1.6730897376913578,
+     "max_dd": -0.17863994643498637
+    },
+    "validate": {
+     "cagr": 0.21246565908992499,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 13.961491704271257,
+     "max_dd": -0.3138214408477903
+    },
+    "test": {
+     "cagr": 0.05320346525389397,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -14.154903791490092,
+     "max_dd": -0.21267821582283863
+    },
+    "full": {
+     "start": "2010-01-04",
+     "end": "2026-12-21",
+     "cagr": 0.1180933421776611,
+     "spy_cagr": 0.13623442329860902,
+     "excess_pp": -1.8141081120947922,
+     "max_dd": -0.3138214408477903,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.11497458623535717,
+     "sharpe": 0.7283066577844468,
+     "growth_1000": 6622.91333430739,
+     "spy_growth_1000": 8698.277292531973,
+     "recovery_years": null,
+     "turnover_total": 115.66666666666666,
+     "cost_drag": 0.057833333333333334
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "XLF",
+     "weight": 0.3333333333333333,
+     "shares": 6.066120631578718,
+     "dollars": 333.3333333333333,
+     "price": 54.95000076293945
+    },
+    {
+     "ticker": "XLP",
+     "weight": 0.3333333333333333,
+     "shares": 3.82000143448235,
+     "dollars": 333.3333333333333,
+     "price": 87.26000213623047
+    },
+    {
+     "ticker": "XLV",
+     "weight": 0.3333333333333333,
+     "shares": 1.872028180971103,
+     "dollars": 333.3333333333333,
+     "price": 178.05999755859375
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "crypto",
+   "name": "BTC/ETH dual momentum",
+   "rules": "Monthly: stronger 3m coin if > SMA200, else BIL.",
+   "start": "2018-01-01",
+   "metrics": {
+    "train": {
+     "cagr": 0.04808241684886316,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -8.458700351841486,
+     "max_dd": -0.37624282361993755
+    },
+    "validate": {
+     "cagr": 1.0530672838416835,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 98.0216541794471,
+     "max_dd": -0.5712067935578331
+    },
+    "test": {
+     "cagr": 0.045412420157462385,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -14.93400830113325,
+     "max_dd": -0.5881276565403195
+    },
+    "full": {
+     "start": "2018-01-02",
+     "end": "2026-12-21",
+     "cagr": 0.3671541527479232,
+     "spy_cagr": 0.13550818420803878,
+     "excess_pp": 23.16459685398844,
+     "max_dd": -0.6602472585389927,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.3103872826978632,
+     "sharpe": 0.8398727997061228,
+     "growth_1000": 16419.159289444888,
+     "spy_growth_1000": 3117.922397616581,
+     "recovery_years": null,
+     "turnover_total": 41.0,
+     "cost_drag": 0.0205
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  },
+  {
+   "study": "crypto",
+   "name": "ETH 200DMA",
+   "rules": "Hold ETH while > SMA200, else BIL.",
+   "start": "2018-01-01",
+   "metrics": {
+    "train": {
+     "cagr": -0.033025783104412176,
+     "spy_cagr": 0.13266942036727802,
+     "excess_pp": -16.56952034716902,
+     "max_dd": -0.5945195231475771
+    },
+    "validate": {
+     "cagr": 1.495139994040199,
+     "spy_cagr": 0.07285074204721242,
+     "excess_pp": 142.22892519929866,
+     "max_dd": -0.5712067935578331
+    },
+    "test": {
+     "cagr": -0.13020845617006294,
+     "spy_cagr": 0.1947525031687949,
+     "excess_pp": -32.49609593388578,
+     "max_dd": -0.6833528360147338
+    },
+    "full": {
+     "start": "2018-01-02",
+     "end": "2026-12-21",
+     "cagr": 0.22999413622372566,
+     "spy_cagr": 0.13550818420803878,
+     "excess_pp": 9.448595201568688,
+     "max_dd": -0.6833528360147338,
+     "spy_max_dd": -0.33717273125634384,
+     "worst_year": -0.30009887489823617,
+     "sharpe": 0.646331114463069,
+     "growth_1000": 6375.136880215577,
+     "spy_growth_1000": 3117.922397616581,
+     "recovery_years": null,
+     "turnover_total": 125.0,
+     "cost_drag": 0.0625
+    }
+   },
+   "ticket": [
+    {
+     "ticker": "BIL",
+     "weight": 1.0,
+     "shares": 10.919414501047772,
+     "dollars": 1000.0,
+     "price": 91.58000183105469
+    }
+   ],
+   "clears_10pp_test": false
+  }
+ ],
+ "pead": "Skipped: earnings cache has dates but no surprise (actual vs estimate) history; PEAD needs SUE. Literature: drift decayed, costs eat 70-100% in illiquid names where it lives."
+}
