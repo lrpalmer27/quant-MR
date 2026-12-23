@@ -2,7 +2,7 @@
 
 download-data | scan | backtest | compare | watchlist | discover |
 costs | quality-screen | pairs-scan | pairs-backtest | pairs-compare |
-signals | skeptic | search.
+signals | skeptic | search | momentum-search.
 
 Thin layer over the engine. Data comes from the CSV cache; missing data is
 downloaded via yfinance unless ``--offline`` is given. The ``signals``
@@ -1086,6 +1086,61 @@ def cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_momentum_search(args: argparse.Namespace) -> int:
+    """Trend/momentum sleeve search vs +5pp hurdle (locked test)."""
+    from dipbuyer.momentum import (
+        SECTOR_ETFS,
+        append_trial_ledger_mom,
+        prepare_momentum_data,
+        render_momentum_md,
+        run_momentum_search,
+        trials_frame_mom,
+    )
+    from dipbuyer.search import load_hurdle
+
+    tickers: set[str] = {"SPY", "QQQ", "BIL", "SHY"} | set(SECTOR_ETFS)
+    for fname in ("watchlist.csv", "candidate-pairs.csv"):
+        frame = pd.read_csv(args.config_dir / fname, dtype=str)
+        tickers |= set(frame["ticker_a"]) | set(frame["ticker_b"])
+    for fname in ("quality-producers.csv", "universes/sp500.csv",
+                  "universes/nasdaq100.csv"):
+        frame = pd.read_csv(args.config_dir / fname, dtype=str)
+        tickers |= set(frame["ticker"])
+    # Broad universe: everything already cached.
+    cache_dir = args.data_dir / "cache"
+    if cache_dir.exists():
+        tickers |= {f.stem for f in cache_dir.glob("*.csv")}
+    cache = PriceCache(cache_dir)
+    if args.offline:
+        prices = cache.load(sorted(tickers))
+        if len(prices) == 0:
+            raise SystemExit("No cached prices and --offline given.")
+    else:
+        prices = _provider(args.data_dir).get_prices(
+            sorted(tickers), date(2007, 1, 1), date.today())
+    data = prepare_momentum_data(prices, args.config_dir,
+                                 cost_model=_cost_model(args),
+                                 capital=args.capital)
+    hurdle = load_hurdle(args.config_dir / "hurdle.yaml")
+    result = run_momentum_search(data, rounds=args.rounds, hurdle_pp=hurdle)
+    md = render_momentum_md(result, data)
+    print(md)
+    if not args.no_save:
+        Path("docs/MOMENTUM.md").write_text(md, encoding="utf-8")
+        summary = {k: v for k, v in result.items() if k != "trials"}
+        (args.config_dir / "momentum-results.json").write_text(
+            json.dumps(summary, indent=1, default=float) + "\n",
+            encoding="utf-8")
+        out_csv = args.data_dir / "reports" / "momentum-trials.csv"
+        out_csv.parent.mkdir(parents=True, exist_ok=True)
+        trials_frame_mom(result["trials"]).to_csv(out_csv, index=False)
+        n = append_trial_ledger_mom(result["trials"],
+                                    args.data_dir / "trial_ledger.jsonl")
+        print(f"Saved docs/MOMENTUM.md, config/momentum-results.json, "
+              f"{out_csv}; appended {n} trials to trial ledger.")
+    return 0
+
+
 def cmd_skeptic(args: argparse.Namespace) -> int:
     """Run the Skeptic (noise/luck auditor) over one or more variants.
 
@@ -1428,6 +1483,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--offline", action="store_true", help="Use cache only")
     p.add_argument("--no-save", action="store_true")
     p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser(
+        "momentum-search",
+        help="Trend/momentum sleeve search vs +5pp/yr hurdle OOS")
+    p.add_argument("--rounds", type=int, default=4,
+                   help="Coordinate-descent rounds per start")
+    p.add_argument("--capital", type=float, default=1000,
+                   help="Capital for ticket example / fixed commissions")
+    p.add_argument("--offline", action="store_true", help="Use cache only")
+    p.add_argument("--no-save", action="store_true")
+    p.set_defaults(func=cmd_momentum_search)
 
     p = sub.add_parser(
         "skeptic",

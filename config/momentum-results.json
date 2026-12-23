@@ -1,0 +1,589 @@
+{
+ "hurdle_pp": 5.0,
+ "trials_evaluated": 630,
+ "starts": [
+  "xsmom uni=nasdaqseed mom6m-skip0 top5 monthly equal trend0 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+  "xsmom uni=broad mom9m-skip0 top3 quarterly equal trend0 absmom=1 ma50/200 don55 voltgt0 tilt100% fb=spy",
+  "trend_ma uni=nasdaqseed mom3m-skip0 top5 monthly equal trend0 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+  "dual uni=sector_etf mom12m-skip1 top10 monthly equal trend0 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+  "xsmom uni=nasdaqseed mom3m-skip1 top3 monthly equal trend200 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+  "xsmom uni=nasdaqseed mom6m-skip1 top3 weekly equal trend0 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+  "trend_ma uni=nasdaqseed mom3m-skip1 top3 monthly equal trend100 absmom=0 ma20/200 don55 voltgt0 tilt100% fb=spy",
+  "xsmom uni=nasdaqseed mom6m-skip0 top3 monthly equal trend0 absmom=0 ma50/200 don55 voltgt0 tilt75% fb=spy"
+ ],
+ "finalists": [
+  {
+   "config": {
+    "universe": "nasdaqseed",
+    "design": "trend_ma",
+    "lookback_m": 3,
+    "skip_m": 1,
+    "top_n": 3,
+    "rebalance": "monthly",
+    "weighting": "equal",
+    "trend_filter": 100,
+    "abs_mom": false,
+    "ma_fast": 20,
+    "ma_slow": 200,
+    "donchian_n": 55,
+    "vol_target": 0.0,
+    "overlay_frac": 1.0,
+    "fallback": "spy"
+   },
+   "describe": "trend_ma uni=nasdaqseed mom3m-skip1 top3 monthly equal trend100 absmom=0 ma20/200 don55 voltgt0 tilt100% fb=spy",
+   "config_hash": "f084831aea5db9f3",
+   "train": {
+    "cagr": 0.4918783561399185,
+    "spy_cagr": 0.13322118471041522,
+    "excess_pp": 35.865717142950324,
+    "max_dd": -0.3780328450636403,
+    "spy_max_dd": -0.20149906790873084,
+    "sharpe": 1.4657888229671991,
+    "trades": 0.0
+   },
+   "validate": {
+    "cagr": 0.5089487425967316,
+    "spy_cagr": 0.07273967748636245,
+    "excess_pp": 43.620906511036914,
+    "max_dd": -0.3960637899888675,
+    "spy_max_dd": -0.3204896907303726,
+    "sharpe": 1.1906795433514095,
+    "trades": 610.0
+   },
+   "test": {
+    "cagr": 0.4136380341146513,
+    "spy_cagr": 0.1863308109199222,
+    "excess_pp": 22.730722319472907,
+    "max_dd": -0.31484934703366985,
+    "spy_max_dd": -0.19766238267531278,
+    "sharpe": 1.1409918492276663,
+    "trades": 0.0
+   },
+   "validate_excess_cost_x2": 42.853171957541434,
+   "validate_excess_cost_x3": 42.088880794301595,
+   "plateau_validate_excess_pp": [
+    43.43849032395093,
+    39.69729859082109,
+    32.47538617893684,
+    42.46246778494953,
+    40.175091289417274,
+    10.908426039418595
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.5093856317231316,
+     "spy_cagr": 0.12847261218744865,
+     "excess_pp": 38.09130195356829,
+     "max_dd": -0.27354786581816803
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.47945794318135015,
+     "spy_cagr": 0.14709260613931452,
+     "excess_pp": 33.236533704203566,
+     "max_dd": -0.3780328450636403
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.5089487425967316,
+     "spy_cagr": 0.07273967748636245,
+     "excess_pp": 43.620906511036914,
+     "max_dd": -0.3960637899888675
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.4136380341146513,
+     "spy_cagr": 0.1863308109199222,
+     "excess_pp": 22.730722319472907,
+     "max_dd": -0.31484934703366985
+    }
+   ],
+   "trades_total": 610,
+   "rebalances": 204,
+   "total_cost_frac": 0.09063747014883643,
+   "last_picks": [
+    [
+     "AAPL",
+     0.3333333333333333
+    ],
+    [
+     "AMGN",
+     0.3333333333333333
+    ],
+    [
+     "TSLA",
+     0.3333333333333333
+    ]
+   ],
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": true
+  },
+  {
+   "config": {
+    "universe": "nasdaqseed",
+    "design": "trend_ma",
+    "lookback_m": 3,
+    "skip_m": 1,
+    "top_n": 3,
+    "rebalance": "monthly",
+    "weighting": "equal",
+    "trend_filter": 100,
+    "abs_mom": false,
+    "ma_fast": 50,
+    "ma_slow": 200,
+    "donchian_n": 55,
+    "vol_target": 0.0,
+    "overlay_frac": 1.0,
+    "fallback": "spy"
+   },
+   "describe": "trend_ma uni=nasdaqseed mom3m-skip1 top3 monthly equal trend100 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+   "config_hash": "eb80acc57a8940d2",
+   "train": {
+    "cagr": 0.48908280666071446,
+    "spy_cagr": 0.13322118471041522,
+    "excess_pp": 35.58616219502993,
+    "max_dd": -0.3454458502790868,
+    "spy_max_dd": -0.20149906790873084,
+    "sharpe": 1.465587789743103,
+    "trades": 0.0
+   },
+   "validate": {
+    "cagr": 0.5045261235666676,
+    "spy_cagr": 0.07273967748636245,
+    "excess_pp": 43.17864460803052,
+    "max_dd": -0.3960637899888675,
+    "spy_max_dd": -0.3204896907303726,
+    "sharpe": 1.1841666212189073,
+    "trades": 610.0
+   },
+   "test": {
+    "cagr": 0.3938639215011499,
+    "spy_cagr": 0.1863308109199222,
+    "excess_pp": 20.75331105812277,
+    "max_dd": -0.31484934703366996,
+    "spy_max_dd": -0.19766238267531278,
+    "sharpe": 1.1029176802981002,
+    "trades": 0.0
+   },
+   "validate_excess_cost_x2": 42.430441115581495,
+   "validate_excess_cost_x3": 41.68552455012704,
+   "plateau_validate_excess_pp": [
+    42.996763069523205,
+    40.16349915964277,
+    32.17276025858746,
+    42.25971911796027,
+    39.58837300199958,
+    10.780379073440338
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.49683114553223606,
+     "spy_cagr": 0.12847261218744865,
+     "excess_pp": 36.83585333447874,
+     "max_dd": -0.2735478658181679
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.4911134982107197,
+     "spy_cagr": 0.14709260613931452,
+     "excess_pp": 34.40208920714052,
+     "max_dd": -0.3454458502790868
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.5045261235666676,
+     "spy_cagr": 0.07273967748636245,
+     "excess_pp": 43.17864460803052,
+     "max_dd": -0.3960637899888675
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.3938639215011499,
+     "spy_cagr": 0.1863308109199222,
+     "excess_pp": 20.75331105812277,
+     "max_dd": -0.31484934703366996
+    }
+   ],
+   "trades_total": 610,
+   "rebalances": 204,
+   "total_cost_frac": 0.09024464107396582,
+   "last_picks": [
+    [
+     "AAPL",
+     0.3333333333333333
+    ],
+    [
+     "AMGN",
+     0.3333333333333333
+    ],
+    [
+     "COST",
+     0.3333333333333333
+    ]
+   ],
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": true
+  },
+  {
+   "config": {
+    "universe": "nasdaqseed",
+    "design": "trend_ma",
+    "lookback_m": 3,
+    "skip_m": 1,
+    "top_n": 3,
+    "rebalance": "monthly",
+    "weighting": "equal",
+    "trend_filter": 100,
+    "abs_mom": false,
+    "ma_fast": 20,
+    "ma_slow": 200,
+    "donchian_n": 55,
+    "vol_target": 0.0,
+    "overlay_frac": 1.0,
+    "fallback": "bil"
+   },
+   "describe": "trend_ma uni=nasdaqseed mom3m-skip1 top3 monthly equal trend100 absmom=0 ma20/200 don55 voltgt0 tilt100% fb=bil",
+   "config_hash": "f94f31161c304718",
+   "train": {
+    "cagr": 0.49108399335904807,
+    "spy_cagr": 0.13322118471041522,
+    "excess_pp": 35.786280864863286,
+    "max_dd": -0.3780328450636403,
+    "spy_max_dd": -0.20149906790873084,
+    "sharpe": 1.4685945229374586,
+    "trades": 0.0
+   },
+   "validate": {
+    "cagr": 0.4729734192494648,
+    "spy_cagr": 0.07273967748636245,
+    "excess_pp": 40.023374176310234,
+    "max_dd": -0.3960637899888674,
+    "spy_max_dd": -0.3204896907303726,
+    "sharpe": 1.1408328543287924,
+    "trades": 610.0
+   },
+   "test": {
+    "cagr": 0.41363803411465083,
+    "spy_cagr": 0.1863308109199222,
+    "excess_pp": 22.73072231947286,
+    "max_dd": -0.31484934703367007,
+    "spy_max_dd": -0.19766238267531278,
+    "sharpe": 1.1409918492276652,
+    "trades": 0.0
+   },
+   "validate_excess_cost_x2": 39.27461563000958,
+   "validate_excess_cost_x3": 38.52921184371934,
+   "plateau_validate_excess_pp": [
+    39.845307031129366,
+    36.18455309848583,
+    30.019504638658525,
+    39.90501114443037,
+    36.45065436814399,
+    3.403208309709327
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.5158258227106978,
+     "spy_cagr": 0.12847261218744865,
+     "excess_pp": 38.73532105232491,
+     "max_dd": -0.27354786581816803
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.4680721200572524,
+     "spy_cagr": 0.14709260613931452,
+     "excess_pp": 32.097951391793785,
+     "max_dd": -0.3780328450636403
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.4729734192494648,
+     "spy_cagr": 0.07273967748636245,
+     "excess_pp": 40.023374176310234,
+     "max_dd": -0.3960637899888674
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.41363803411465083,
+     "spy_cagr": 0.1863308109199222,
+     "excess_pp": 22.73072231947286,
+     "max_dd": -0.31484934703367007
+    }
+   ],
+   "trades_total": 610,
+   "rebalances": 204,
+   "total_cost_frac": 0.0906277770941652,
+   "last_picks": [
+    [
+     "AAPL",
+     0.3333333333333333
+    ],
+    [
+     "AMGN",
+     0.3333333333333333
+    ],
+    [
+     "TSLA",
+     0.3333333333333333
+    ]
+   ],
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": true
+  },
+  {
+   "config": {
+    "universe": "nasdaqseed",
+    "design": "trend_ma",
+    "lookback_m": 3,
+    "skip_m": 1,
+    "top_n": 3,
+    "rebalance": "monthly",
+    "weighting": "equal",
+    "trend_filter": 100,
+    "abs_mom": false,
+    "ma_fast": 20,
+    "ma_slow": 200,
+    "donchian_n": 55,
+    "vol_target": 0.0,
+    "overlay_frac": 1.0,
+    "fallback": "cash"
+   },
+   "describe": "trend_ma uni=nasdaqseed mom3m-skip1 top3 monthly equal trend100 absmom=0 ma20/200 don55 voltgt0 tilt100% fb=cash",
+   "config_hash": "1566aae23cbe9f5c",
+   "train": {
+    "cagr": 0.49099436442264777,
+    "spy_cagr": 0.13322118471041522,
+    "excess_pp": 35.777317971223255,
+    "max_dd": -0.3780328450636403,
+    "spy_max_dd": -0.20149906790873084,
+    "sharpe": 1.468389951017174,
+    "trades": 0.0
+   },
+   "validate": {
+    "cagr": 0.4719281465351599,
+    "spy_cagr": 0.07273967748636245,
+    "excess_pp": 39.91884690487974,
+    "max_dd": -0.3960637899888674,
+    "spy_max_dd": -0.3204896907303726,
+    "sharpe": 1.1391182625532414,
+    "trades": 605.0
+   },
+   "test": {
+    "cagr": 0.4136380341146513,
+    "spy_cagr": 0.1863308109199222,
+    "excess_pp": 22.730722319472907,
+    "max_dd": -0.31484934703366996,
+    "spy_max_dd": -0.19766238267531278,
+    "sharpe": 1.140991849227666,
+    "trades": 0.0
+   },
+   "validate_excess_cost_x2": 39.170624317676726,
+   "validate_excess_cost_x3": 38.42575406438016,
+   "plateau_validate_excess_pp": [
+    39.74090612228343,
+    35.966042718808836,
+    29.947618832817735,
+    39.87061637066549,
+    36.38793824977395,
+    2.977241088952831
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.5158258496513906,
+     "spy_cagr": 0.12847261218744865,
+     "excess_pp": 38.73532374639419,
+     "max_dd": -0.27354786581816803
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.46785125710526576,
+     "spy_cagr": 0.14709260613931452,
+     "excess_pp": 32.07586509659512,
+     "max_dd": -0.3780328450636403
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.4719281465351599,
+     "spy_cagr": 0.07273967748636245,
+     "excess_pp": 39.91884690487974,
+     "max_dd": -0.3960637899888674
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.4136380341146513,
+     "spy_cagr": 0.1863308109199222,
+     "excess_pp": 22.730722319472907,
+     "max_dd": -0.31484934703366996
+    }
+   ],
+   "trades_total": 605,
+   "rebalances": 204,
+   "total_cost_frac": 0.09062768277517903,
+   "last_picks": [
+    [
+     "AAPL",
+     0.3333333333333333
+    ],
+    [
+     "AMGN",
+     0.3333333333333333
+    ],
+    [
+     "TSLA",
+     0.3333333333333333
+    ]
+   ],
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": true
+  },
+  {
+   "config": {
+    "universe": "nasdaqseed",
+    "design": "xsmom",
+    "lookback_m": 6,
+    "skip_m": 1,
+    "top_n": 3,
+    "rebalance": "weekly",
+    "weighting": "equal",
+    "trend_filter": 0,
+    "abs_mom": false,
+    "ma_fast": 50,
+    "ma_slow": 200,
+    "donchian_n": 55,
+    "vol_target": 0.0,
+    "overlay_frac": 1.0,
+    "fallback": "spy"
+   },
+   "describe": "xsmom uni=nasdaqseed mom6m-skip1 top3 weekly equal trend0 absmom=0 ma50/200 don55 voltgt0 tilt100% fb=spy",
+   "config_hash": "db2023c849231443",
+   "train": {
+    "cagr": 0.4822683125872318,
+    "spy_cagr": 0.13322118471041522,
+    "excess_pp": 34.90471278768166,
+    "max_dd": -0.36060819361203766,
+    "spy_max_dd": -0.20149906790873084,
+    "sharpe": 1.3794301487270257,
+    "trades": 0.0
+   },
+   "validate": {
+    "cagr": 0.4940084632744788,
+    "spy_cagr": 0.07273967748636245,
+    "excess_pp": 42.126878578811635,
+    "max_dd": -0.4092181462059159,
+    "spy_max_dd": -0.3204896907303726,
+    "sharpe": 1.099882639214823,
+    "trades": 2655.0
+   },
+   "test": {
+    "cagr": 0.34253556228966286,
+    "spy_cagr": 0.1863308109199222,
+    "excess_pp": 15.620475136974065,
+    "max_dd": -0.3704935861946682,
+    "spy_max_dd": -0.19766238267531278,
+    "sharpe": 0.928041403177403,
+    "trades": 0.0
+   },
+   "validate_excess_cost_x2": 40.935831127478565,
+   "validate_excess_cost_x3": 39.75387122539031,
+   "plateau_validate_excess_pp": [
+    25.92342934746963,
+    25.37500041741245,
+    23.80354180648736,
+    31.355196066216596,
+    30.757072632789885,
+    10.274870373887058
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.4024683495487178,
+     "spy_cagr": 0.12847261218744865,
+     "excess_pp": 27.399573736126914,
+     "max_dd": -0.36060819361203766
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.6262768333744784,
+     "spy_cagr": 0.14709260613931452,
+     "excess_pp": 47.918422723516386,
+     "max_dd": -0.35876873223054195
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.4940084632744788,
+     "spy_cagr": 0.07273967748636245,
+     "excess_pp": 42.126878578811635,
+     "max_dd": -0.4092181462059159
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.34253556228966286,
+     "spy_cagr": 0.1863308109199222,
+     "excess_pp": 15.620475136974065,
+     "max_dd": -0.3704935861946682
+    }
+   ],
+   "trades_total": 2655,
+   "rebalances": 885,
+   "total_cost_frac": 0.15066746219870916,
+   "last_picks": [
+    [
+     "AMD",
+     0.3333333333333333
+    ],
+    [
+     "AMGN",
+     0.3333333333333333
+    ],
+    [
+     "MSFT",
+     0.3333333333333333
+    ]
+   ],
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": true
+  }
+ ],
+ "placebo_best": {
+  "draws": 100,
+  "median_validate_excess_pp": 18.652144650015146,
+  "p95_validate_excess_pp": 34.959720647579154,
+  "actual_validate_excess_pp": 43.620906511036914,
+  "percentile": 99.0
+ },
+ "do_nothing_spy": {
+  "train": {
+   "cagr": 0.133221184710415,
+   "spy_cagr": 0.13322118471041522,
+   "excess_pp": -2.220446049250313e-14,
+   "max_dd": -0.20149906790873096,
+   "spy_max_dd": -0.20149906790873084,
+   "sharpe": 0.9414860952004683,
+   "trades": 0.0
+  },
+  "validate": {
+   "cagr": 0.07273967748636201,
+   "spy_cagr": 0.07273967748636245,
+   "excess_pp": -4.440892098500626e-14,
+   "max_dd": -0.3204896907303727,
+   "spy_max_dd": -0.3204896907303726,
+   "sharpe": 0.42022434146702364,
+   "trades": 1.0
+  },
+  "test": {
+   "cagr": 0.1863308109199222,
+   "spy_cagr": 0.1863308109199222,
+   "excess_pp": 0.0,
+   "max_dd": -0.1976623826753129,
+   "spy_max_dd": -0.19766238267531278,
+   "sharpe": 1.1803452897349496,
+   "trades": 0.0
+  }
+ },
+ "verdict_clears": true,
+ "test_fold_previously_seen": true
+}

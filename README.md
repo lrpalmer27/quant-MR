@@ -166,7 +166,14 @@ and verdict: [docs/SEARCH.md](docs/SEARCH.md); app page
 
 ```bash
 dipbuyer search --rounds 4 --offline
+dipbuyer momentum-search --rounds 4 --offline  # trend/momentum sleeve
 ```
+
+Momentum sleeve verdict ([docs/MOMENTUM.md](docs/MOMENTUM.md)): finalists
+clear +5pp mechanically only in hindsight stock universes (today's
+winners; random-pick placebo also beats SPY there). On the clean
+sector-ETF universe the best trial is below hurdle on validate.
+Not adoption evidence; paper/forward-test only.
 
 
 ## How the pieces fit together
