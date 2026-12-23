@@ -69,6 +69,7 @@ class StrategyConfig:
     disaster_atr_mult: float = 2.5
 
     # Costs / simulation
+    entry_delay_days: int = 0  # extra trading days before a queued buy fills
     initial_cash: float = 100_000.0
     commission_bps: float = 0.0  # per side, basis points of notional
     slippage_bps: float = 5.0  # per side, basis points vs the open
@@ -93,6 +94,8 @@ class StrategyConfig:
             raise ValueError("earnings veto/exit windows must be >= 0 days")
         if self.quality_min_known_checks < 1:
             raise ValueError("quality_min_known_checks must be >= 1")
+        if self.entry_delay_days < 0:
+            raise ValueError("entry_delay_days must be >= 0")
         if self.quality_max_debt_to_equity < 0:
             raise ValueError("quality_max_debt_to_equity must be >= 0")
 

@@ -206,6 +206,11 @@ def run_backtest(
         # --- 1. Fill yesterday's queued orders at today's open. Sells first.
         todays_orders, pending = pending, []
         for order in sorted(todays_orders, key=lambda o: 0 if o["side"] == "sell" else 1):
+            if order["side"] == "buy" and order.get("delay_days", 0) > 0:
+                # Skeptic stress test: entry delayed by N extra trading days.
+                order = {**order, "delay_days": order["delay_days"] - 1}
+                pending.append(order)
+                continue
             ticker = order["ticker"]
             if ticker not in open_px.columns or pd.isna(open_px.at[day, ticker]):
                 continue
@@ -327,7 +332,8 @@ def run_backtest(
                         ic_forward.append(float(later / now - 1.0))
 
         held_after_exits = set(positions) - exiting
-        slots = config.max_positions - len(held_after_exits)
+        pending_buys = {o["ticker"] for o in pending if o["side"] == "buy"}
+        slots = config.max_positions - len(held_after_exits) - len(pending_buys)
         if slots > 0 and len(candidates):
             sector_counts: dict[str, int] = {}
             for ticker in held_after_exits:
@@ -335,7 +341,8 @@ def run_backtest(
                 sector_counts[sector] = sector_counts.get(sector, 0) + 1
             selected = select_candidates(
                 candidates, config, slots=slots,
-                exclude_tickers=held_after_exits, sector_counts=sector_counts,
+                exclude_tickers=held_after_exits | pending_buys,
+                sector_counts=sector_counts,
             )
             if len(selected):
                 bench_history = bench_close_all[bench_close_all.index <= day]
@@ -364,6 +371,7 @@ def run_backtest(
                             if pd.notna(cand["atr14"]) else float("nan"),
                             "score": float(cand["score"]),
                             "rank": int(cand["rank"]),
+                            "delay_days": config.entry_delay_days,
                         }
                     )
 
