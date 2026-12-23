@@ -51,6 +51,7 @@ PAGES = [
     "Is the ranking real?",
     "Did past signals work?",
     "Which version is best?",
+    "Can we beat the S&P by 5%?",
     "How it works",
 ]
 PAGE_OLD_NAMES = {
@@ -1800,6 +1801,61 @@ def _build_context(demo: bool, universe_name: str, variant_name: str,
     )
 
 
+def hurdle_page(ctx: Context) -> None:
+    """Answer-first: recursive search vs the +5pp excess hurdle."""
+    import json as _json
+
+    _page_header("Can we beat the S&P by 5%?")
+    path = CONFIG_DIR / "search-results.json"
+    if not path.exists():
+        _answer("Not run yet — run `dipbuyer search` locally.")
+        _next_step("Run the search, then reload this page.")
+        return
+    result = _json.loads(path.read_text(encoding="utf-8"))
+    hurdle = float(result.get("hurdle_pp", 5.0))
+    finalists = result.get("finalists", [])
+    if result.get("verdict_clears"):
+        _answer("Yes on validate and the locked test — paper-trade first.")
+    else:
+        _answer(f"No. Nothing clears +{hurdle:g}pp/yr excess on validate "
+                "AND the locked test.")
+    if finalists:
+        best = finalists[0]
+        _tiles([
+            ("Best validate excess",
+             f"{best['validate']['excess_pp']:+.2f}pp/yr",
+             f"hurdle +{hurdle:g}pp"),
+            ("Best locked-test excess",
+             f"{best['test']['excess_pp']:+.2f}pp/yr",
+             "2023-latest, untouched during search"),
+            ("Trials logged", str(result.get("trials_evaluated", "?")),
+             "denominator visible"),
+        ])
+        st.write(f"Best config: `{best['describe']}`")
+        rows = [{
+            "Config": r["describe"],
+            "Train excess pp": round(r["train"]["excess_pp"], 2),
+            "Validate excess pp": round(r["validate"]["excess_pp"], 2),
+            "TEST excess pp": round(r["test"]["excess_pp"], 2),
+            "Validate max DD": f"{r['validate']['max_dd']:.1%}",
+            "Trades": r["trades_total"],
+        } for r in finalists]
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+        with st.expander("Show details"):
+            st.caption("Folds: train 2010-2019, validate 2020-2022, "
+                       "test 2023-latest locked during selection. "
+                       "Survivorship bias: today's pair list. "
+                       "Full method + verdict in docs/SEARCH.md.")
+            if result.get("placebo_best"):
+                pl = result["placebo_best"]
+                st.write(
+                    f"Placebo ({pl['draws']} shifted-signal draws): "
+                    f"median {pl['median_validate_excess_pp']:+.2f}pp, "
+                    f"actual {pl['actual_validate_excess_pp']:+.2f}pp "
+                    f"({pl['percentile']:.0f}th percentile).")
+    _next_step("Read docs/SEARCH.md for the verdict and what would be needed.")
+
+
 def landing_page(ctx: Context) -> None:
     _page_header("Watchlist")
     _answer("Matched pairs checked daily for buy/sell opportunities.")
@@ -1815,6 +1871,7 @@ def landing_page(ctx: Context) -> None:
         ("Would this have worked?", "Backtest vs S&P 500, after costs."),
         ("Is the ranking real?", "Do top scores beat bottom scores later?"),
         ("Which version is best?", "Compare rule versions."),
+        ("Can we beat the S&P by 5%?", "Recursive search vs do-nothing SPY."),
         ("Did past signals work?", "Journaled buy/sell outcomes."),
         ("How it works", "Play with the pattern; glossary."),
     ]
@@ -1946,6 +2003,8 @@ def main() -> None:
         render_signal_tracking_page(ctx, DATA_DIR)
     elif page == "Which version is best?":
         compare_page(ctx)
+    elif page == "Can we beat the S&P by 5%?":
+        hurdle_page(ctx)
     else:
         learn_page(ctx)
 

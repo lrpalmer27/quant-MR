@@ -1,0 +1,10 @@
+# Adoption hurdle (Logan, 2026-12-23): outperform the S&P 500 by at
+# least 5%. Interpreted as excess CAGR in percentage points/year vs
+# S&P 500 total return (SPY adjusted proxy), after costs, out-of-sample.
+excess_cagr_hurdle_pp: 5.0
+benchmark: SPY  # total-return proxy for S&P 500
+do_nothing: "100% SPY buy-and-hold"
+folds:
+  train: ["2010-01-01", "2019-12-31"]
+  validate: ["2020-01-01", "2022-12-31"]
+  test: ["2023-01-01", null]  # locked during search selection
