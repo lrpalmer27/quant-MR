@@ -90,7 +90,7 @@ def test_demo_reuses_local_viewer_dataset_and_engine(demo):
     page = render_html(demo)
     assert "<title>DEMO" in page
     assert DEMO_LABEL in page
-    assert "Snapshot, not live" in page
+    assert "Snapshot, not live" not in page
     # Same chart builders as the local viewer (treemap + tear sheet).
     assert "Where is the opportunity in the universe today?" in page
     assert "Did it beat doing nothing" in page
@@ -179,7 +179,7 @@ def test_html_embeds_plotly_once_and_no_external_references(demo):
     markup = re.sub(r"<script.*?</script>", "", page, flags=re.S)
     assert not re.search(r'(?:href|src)="https?://', markup)
     assert not re.search(r'(?:href|src)="/', markup)
-    assert 'href="snapshot.json"' in page  # relative: project-site safe
+    assert 'href="snapshot.json"' not in page  # no snapshot tab button
     # Consistency with the local viewer costs page size (Plotly JS);
     # pin an upper bound so it cannot silently balloon further.
     assert len(page) < 8_000_000

@@ -1393,8 +1393,7 @@ def render_html(snapshot: dict[str, Any]) -> str:
             f"{_pct(metrics.get('max_drawdown'))} vs benchmark "
             f"{_pct(metrics.get('benchmark_max_drawdown'))}, over "
             f"{_int(metrics.get('num_trades'))} trades. Past backtests "
-            "are not expected returns — see the warnings and the Learn "
-            "section."
+            "are not expected returns — see the Learn section."
         )
     verdict = " ".join(verdict_parts)
 
@@ -1437,7 +1436,6 @@ def render_html(snapshot: dict[str, Any]) -> str:
     if "compare" in sections:
         nav_items.append('<a href="#compare">Compare</a>')
     nav_items.append('<a href="#learn">Learn</a>')
-    nav_items.append('<a href="snapshot.json">snapshot.json</a>')
 
     embed = _FigureEmbedder()
     body_sections = ""
@@ -1499,15 +1497,7 @@ local viewer's results, published on purpose. Nothing on this page
 doesn't happen locally first: same engine, same analytics, same
 charts, same numbers. It does not update itself.</p>
 
-<div class="banner{' demo' if demo else ''}" role="note">
-{demo_banner}{partial_banner}<strong>Snapshot, not live.</strong>
-Generated {_esc(prov.get('generated_at'))} (UTC) · data as of
-<strong>{_esc(prov.get('data_as_of'))}</strong> · universe
-{_esc(prov.get('universe'))} · variant {_esc(prov.get('variant'))} ·
-benchmark {_esc(prov.get('benchmark'))}. Numbers stay frozen until a
-new copy is published by the full workflow on merge to main.
-{warnings_html}
-</div>
+{f'<div class="banner demo" role="note">{demo_banner}</div>' if demo else ''}
 
 <nav class="nav" aria-label="Sections">
 {''.join(nav_items)}
