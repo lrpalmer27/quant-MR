@@ -64,9 +64,11 @@ download data ────► compute signals ──► rank candidates ──�
   scan (today's candidates + plain-English reasons)
   backtest (replay history: signal at close, fill next open, costs included)
   compare (variants A–H side by side)   dashboard (Streamlit, local)
+  signals (journal buy/sell signals; score what price did afterwards)
         │
         ▼
   SQLite: immutable signal snapshots + saved runs (never rewritten)
+  JSONL: append-only signal journal (live-forward vs backtest, separate)
 ```
 
 - `src/dipbuyer/` — the engine (indicators, signals, scoring, portfolio,
@@ -165,7 +167,18 @@ dipbuyer backtest --variant C --universe sp500 --split-date 2021-01-01  # in/out
 dipbuyer compare --variants A B C D E F G H --universe sp500
 dipbuyer scan --universe sp500 --variant GH
 
-# Visual viewer (Today / Stock detail / Backtest / Signal Lab / Compare / Learn).
+# Signal tracking: journal buy/sell signals and score what price did
+# afterwards (+1/3/5/10/20/60 trading days vs benchmark). Record after
+# the close for a true forward test; backtest signals are journaled
+# separately and never pooled with live ones. See docs/SIGNAL_TRACKING.md.
+dipbuyer signals record-scan --universe sp500 --variant C
+dipbuyer signals record-backtest --universe sp500 --variant C --start 2020-01-01
+dipbuyer signals add --ticker AAPL --side sell --strategy friend-idea
+dipbuyer signals report            # scorecard + open/pending signals
+dipbuyer signals list --source live_forward
+
+# Visual viewer (Today / Stock detail / Backtest / Signal Lab /
+# Signal Tracking / Compare / Learn).
 streamlit run src/dipbuyer/app.py
 
 # Freeze viewer results into results/ (gitignored) for phone review.
@@ -243,6 +256,15 @@ implementation.
   matured; immature snapshots are excluded, never extrapolated. Real
   mode reads snapshots saved by `dipbuyer scan`, so this page gets
   better the longer you run scans.
+- **Signal Tracking** — "When we said buy/sell, what happened next?"
+  Journaled signals scored at +1/3/5/10/20/60 trading days vs
+  benchmark: per-strategy scorecard (hit rate, expectancy, excess,
+  MAE/MFE, small-sample warnings), open/pending signals, and one
+  signal's normalized price path. Live-forward signals (recorded
+  before the outcome was known) are always separate from backfilled
+  backtest signals. DEMO mode shows labelled synthetic examples and
+  never reads the real journal. See
+  [docs/SIGNAL_TRACKING.md](docs/SIGNAL_TRACKING.md).
 - **Compare** — variant small-multiple equity paths, risk-return
   scatter, metrics heatmap (color = percentile, text = raw value),
   in/out-of-sample table, and a parameter-landscape heatmap that

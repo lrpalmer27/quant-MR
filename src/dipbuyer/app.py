@@ -1,8 +1,9 @@
 """Streamlit visual viewer for dipbuyer (local only, no auth yet).
 
 Pages: Today (scanner), Stock detail, Backtest tear sheet, Signal Lab,
-Compare variants, Learn. Sidebar parameters (demo/real, universe,
-variant, as-of date, ticker) are linked across every page.
+Signal Tracking (journaled buy/sell outcomes), Compare variants, Learn.
+Sidebar parameters (demo/real, universe, variant, as-of date, ticker)
+are linked across every page.
 
 Run with:  streamlit run src/dipbuyer/app.py
 
@@ -37,13 +38,15 @@ from dipbuyer.demo import DEMO_LABEL, demo_snapshot_history, make_demo_data, syn
 from dipbuyer.portfolio import regime_exposure, target_weights
 from dipbuyer.report import tearsheet_html
 from dipbuyer.scoring import ranked_candidates, select_candidates
+from dipbuyer.signal_tracking_page import render_signal_tracking_page
 from dipbuyer.signals import compute_indicator_frame, snapshot_for_date
 from dipbuyer.storage import Storage
 from dipbuyer.universe import load_universe
 
 CONFIG_DIR = default_config_dir()
 DATA_DIR = Path("data")
-PAGES = ["Today", "Stock detail", "Backtest", "Signal Lab", "Compare", "Learn"]
+PAGES = ["Today", "Stock detail", "Backtest", "Signal Lab",
+         "Signal Tracking", "Compare", "Learn"]
 
 GLOSSARY = {
     "RSI(2)": "How one-sided the last two days were. Below 10 = almost all "
@@ -1058,6 +1061,8 @@ def main() -> None:
         backtest_page(ctx)
     elif page == "Signal Lab":
         signal_lab_page(ctx)
+    elif page == "Signal Tracking":
+        render_signal_tracking_page(ctx, DATA_DIR)
     elif page == "Compare":
         compare_page(ctx)
     else:
