@@ -18,19 +18,40 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from dipbuyer.config import StrategyConfig
-from dipbuyer.strategy import booster_count, entry_trigger, passes_filters
+from dipbuyer.strategy import entry_trigger, passes_filters
 
 WEIGHTS = {"stretch": 0.40, "context": 0.30, "capitulation": 0.15, "low_risk": 0.15}
 
 
 def percentile_rank(series: pd.Series, invert: bool = False) -> pd.Series:
-    """Percentile rank in [0, 1]; NaNs get a neutral 0.5."""
-    values = -series if invert else series
-    ranked = values.rank(pct=True, method="average")
-    return ranked.fillna(0.5)
+    """Percentile rank in [0, 1]; NaNs get a neutral 0.5.
+
+    Same values as ``series.rank(pct=True, method="average")`` (ties share
+    the average rank, denominator = number of non-NaN values), computed
+    with numpy because this runs ~9x per backtest day.
+    """
+    values = series.to_numpy(dtype=float)
+    if invert:
+        values = -values
+    out = np.full(len(values), 0.5)
+    valid = ~np.isnan(values)
+    n_valid = int(valid.sum())
+    if n_valid == 0:
+        return pd.Series(out, index=series.index)
+    valid_values = values[valid]
+    _unique, inverse, counts = np.unique(
+        valid_values, return_inverse=True, return_counts=True
+    )
+    # Average 1-based rank for each distinct value, then / n_valid.
+    ends = np.cumsum(counts)
+    starts = ends - counts
+    avg_rank = starts + (counts + 1) / 2.0
+    out[valid] = avg_rank[inverse] / n_valid
+    return pd.Series(out, index=series.index)
 
 
 def score_snapshot(snapshot: pd.DataFrame, config: StrategyConfig) -> pd.DataFrame:
@@ -43,50 +64,114 @@ def score_snapshot(snapshot: pd.DataFrame, config: StrategyConfig) -> pd.DataFra
     if len(df) == 0:
         return df
 
-    df["stretch_score"] = (
-        percentile_rank(df["rsi"], invert=True)
-        + percentile_rank(df["zscore20"], invert=True)
-        + percentile_rank(df["ret5"], invert=True)
-    ) / 3.0
-    context_parts = [
-        percentile_rank(df["momentum_6_1"]),
-        percentile_rank(df["dist_sma200"]),
-    ]
+    def rank(column: str, invert: bool = False) -> np.ndarray:
+        return percentile_rank(df[column], invert=invert).to_numpy(dtype=float)
+
+    stretch = (rank("rsi", True) + rank("zscore20", True) + rank("ret5", True)) / 3.0
+    context_parts = [rank("momentum_6_1"), rank("dist_sma200")]
     if "quality_score" in df and df["quality_score"].notna().any():
         # Real quality component (Phase 2). percentile_rank fills unknown
         # with neutral 0.5, so missing fundamentals neither help nor hurt.
-        context_parts.append(percentile_rank(df["quality_score"].astype(float)))
-    df["context_score"] = sum(context_parts) / len(context_parts)
-    df["booster_count"] = df.apply(booster_count, axis=1)
+        context_parts.append(rank("quality_score"))
+    context = sum(context_parts) / len(context_parts)
+    # Vectorized booster_count (same rules as strategy.booster_count):
+    # weak close, volume spike, 3+ down closes. NaN comparisons are False.
+    booster_count = (
+        (df["ibs"].to_numpy(dtype=float) < 0.2).astype(int)
+        + (df["volume_ratio"].to_numpy(dtype=float) >= 1.5).astype(int)
+        + (df["down_streak"].to_numpy(dtype=float) >= 3).astype(int)
+    )
     if config.use_boosters_in_rank:
-        df["capitulation_score"] = percentile_rank(df["booster_count"].astype(float))
+        capitulation = percentile_rank(
+            pd.Series(booster_count.astype(float), index=df.index)
+        ).to_numpy(dtype=float)
     else:
-        df["capitulation_score"] = 0.5  # neutral: boosters shown, not ranked on
-    df["low_risk_score"] = (
-        percentile_rank(df["realized_vol"], invert=True)
-        + percentile_rank(df["atr_pct"].astype(float), invert=True)
-        + percentile_rank(df["avg_dollar_volume"])
+        capitulation = np.full(len(df), 0.5)  # neutral: shown, not ranked on
+    low_risk = (
+        rank("realized_vol", True) + rank("atr_pct", True)
+        + rank("avg_dollar_volume")
     ) / 3.0
+    df["stretch_score"] = stretch
+    df["context_score"] = context
+    df["booster_count"] = booster_count
+    df["capitulation_score"] = capitulation
+    df["low_risk_score"] = low_risk
     df["score"] = 100.0 * (
-        WEIGHTS["stretch"] * df["stretch_score"]
-        + WEIGHTS["context"] * df["context_score"]
-        + WEIGHTS["capitulation"] * df["capitulation_score"]
-        + WEIGHTS["low_risk"] * df["low_risk_score"]
+        WEIGHTS["stretch"] * stretch
+        + WEIGHTS["context"] * context
+        + WEIGHTS["capitulation"] * capitulation
+        + WEIGHTS["low_risk"] * low_risk
     )
     return df
 
 
 def mark_eligibility(
-    scored: pd.DataFrame, config: StrategyConfig, min_dollar_volume: float
+    scored: pd.DataFrame,
+    config: StrategyConfig,
+    min_dollar_volume: float,
+    *,
+    reasons: bool = True,
 ) -> pd.DataFrame:
-    """Add passes_filters / entry_trigger / eligible / filter_failures columns."""
+    """Add passes_filters / entry_trigger / eligible / filter_failures columns.
+
+    ``reasons=False`` (backtest daily loop) computes the same booleans
+    vectorized and leaves filter_failures empty; the readable per-row
+    rules in strategy.py remain the source of truth and a test asserts
+    the two paths agree.
+    """
     df = scored.copy()
+    if not reasons:
+        def col(name: str, default: float = np.nan) -> np.ndarray:
+            if name in df:
+                return pd.to_numeric(df[name], errors="coerce").to_numpy(dtype=float)
+            return np.full(len(df), default, dtype=float)
+
+        passes = (
+            (col("close") > config.min_price)
+            & (col("avg_dollar_volume") >= min_dollar_volume)
+            & ~np.isnan(col("sma200"))
+            & (col("above_sma200", 0.0) > 0)
+        )
+        if "in_universe" in df:
+            passes &= df["in_universe"].astype(bool).to_numpy()
+        if config.require_momentum:
+            passes &= col("momentum_6_1") > 0
+        if config.require_quality:
+            status = (
+                df["quality_status"].astype(str).to_numpy()
+                if "quality_status" in df
+                else np.array(["unknown"] * len(df))
+            )
+            passes &= status == "pass"
+        if config.earnings_veto:
+            days = col("earnings_days")
+            passes &= ~(np.isfinite(days) & (days >= 0)
+                        & (days <= config.earnings_veto_days))
+        triggers = col("rsi") < config.rsi_entry
+        if config.require_zscore:
+            triggers &= col("zscore20") < config.zscore_entry
+        df["passes_filters"] = passes
+        df["filter_failures"] = ""
+        df["entry_trigger"] = triggers
+        df["eligible"] = passes & triggers
+        return df
     passes, failures, triggers = [], [], []
-    for _, row in df.iterrows():
-        ok, why = passes_filters(row, config, min_dollar_volume)
+    # Dict records are far cheaper than iterrows Series in the daily loop;
+    # passes_filters/entry_trigger only use .get()/`in`, which dicts support.
+    # Only the columns the rules read are converted.
+    rule_columns = [
+        c for c in (
+            "in_universe", "close", "avg_dollar_volume", "sma200",
+            "above_sma200", "momentum_6_1", "quality_status",
+            "quality_reasons", "earnings_days", "next_earnings_date",
+            "rsi", "zscore20",
+        ) if c in df.columns
+    ]
+    for row in df[rule_columns].to_dict("records"):
+        ok, why = passes_filters(row, config, min_dollar_volume)  # type: ignore[arg-type]
         passes.append(ok)
         failures.append("; ".join(why))
-        triggers.append(entry_trigger(row, config))
+        triggers.append(entry_trigger(row, config))  # type: ignore[arg-type]
     df["passes_filters"] = passes
     df["filter_failures"] = failures
     df["entry_trigger"] = triggers

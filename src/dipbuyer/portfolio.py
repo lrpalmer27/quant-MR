@@ -42,7 +42,9 @@ def allocate_weights(
     Index matches ``candidates``; values are portfolio weights in [0, cap].
     """
     if len(candidates) == 0 or total_weight <= 0:
-        return pd.Series(dtype=float, index=candidates.index)
+        # Zeros, not NaNs: a NaN weight slips past `weight <= 0` guards
+        # downstream and poisons cash/equity.
+        return pd.Series(0.0, index=candidates.index, dtype=float)
 
     atr_pct = candidates["atr_pct"].astype(float)
     # Missing/zero ATR% -> treat as median jumpiness rather than infinite size.

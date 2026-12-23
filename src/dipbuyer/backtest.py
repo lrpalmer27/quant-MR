@@ -69,11 +69,19 @@ class BacktestResult:
     config: StrategyConfig
     universe_name: str
     benchmark_ticker: str
-    equity: pd.DataFrame  # date, equity, cash, exposure, benchmark_equity
+    # date, equity, cash, exposure, benchmark_equity, plus (viewer):
+    # holdings, turnover (that day's traded notional / equity),
+    # cumulative_costs, equity_no_cost_approx (= equity + cumulative
+    # costs; approximate because saved costs would themselves compound).
+    equity: pd.DataFrame
     trades: pd.DataFrame
     metrics: dict[str, float]
     warnings: list[str] = field(default_factory=list)
     split_metrics: dict[str, dict[str, float]] | None = None
+    # Long format: date, sector, weight (fraction of equity, incl. "Cash").
+    sector_exposure: pd.DataFrame = field(
+        default_factory=lambda: pd.DataFrame(columns=["date", "sector", "weight"])
+    )
 
 
 def _benchmark_frame(
@@ -121,6 +129,11 @@ def run_backtest(
     if len(prices) == 0:
         raise ValueError("No price data supplied to backtest")
     min_dv = config.min_dollar_volume or min_dollar_volume
+    # Normalize once; snapshot_for_date recognizes the marker and skips
+    # re-normalizing on every one of the (possibly thousands of) days.
+    from dipbuyer.universe import normalize_constituents
+
+    constituents = normalize_constituents(constituents)
 
     indicators = compute_indicator_frame(prices, benchmark_prices, config.rsi_period)
     all_dates = pd.DatetimeIndex(sorted(prices["date"].unique()))
@@ -144,19 +157,27 @@ def run_backtest(
     pending: list[dict] = []  # orders queued at a close, filled next open
     trades: list[dict] = []
     equity_rows: list[dict] = []
+    sector_rows: list[dict] = []
     traded_notional = 0.0
+    cumulative_costs = 0.0
+    day_notional = 0.0
+    day_costs = 0.0
     ic_scores: list[float] = []
     ic_forward: list[float] = []
 
     date_index = {d: i for i, d in enumerate(all_dates)}
 
     def close_position(pos: _Position, fill_price: float, fill_date: pd.Timestamp,
-                       signal_date: pd.Timestamp, reason: str) -> None:
-        nonlocal cash, traded_notional
+                       signal_date: pd.Timestamp, reason: str,
+                       slippage_cost: float = 0.0) -> None:
+        nonlocal cash, traded_notional, cumulative_costs, day_notional, day_costs
         proceeds = pos.shares * fill_price
         commission = proceeds * commission_rate
         cash += proceeds - commission
         traded_notional += proceeds
+        day_notional += proceeds
+        day_costs += slippage_cost + commission
+        cumulative_costs += slippage_cost + commission
         pnl = (proceeds - commission) - pos.cost_basis
         trades.append(
             {
@@ -180,6 +201,8 @@ def run_backtest(
         )
 
     for day in trade_dates:
+        day_notional = 0.0
+        day_costs = 0.0
         # --- 1. Fill yesterday's queued orders at today's open. Sells first.
         todays_orders, pending = pending, []
         for order in sorted(todays_orders, key=lambda o: 0 if o["side"] == "sell" else 1):
@@ -194,6 +217,7 @@ def run_backtest(
                 close_position(
                     pos, raw_open * (1.0 - slip), day,
                     order["signal_date"], order["reason"],
+                    slippage_cost=pos.shares * raw_open * slip,
                 )
             else:
                 if ticker in positions:
@@ -212,6 +236,10 @@ def run_backtest(
                 commission = cost * commission_rate
                 cash -= cost + commission
                 traded_notional += cost
+                day_notional += cost
+                buy_costs = shares * raw_open * slip + commission
+                day_costs += buy_costs
+                cumulative_costs += buy_costs
                 positions[ticker] = _Position(
                     ticker=ticker,
                     sector=order["sector"],
@@ -227,11 +255,13 @@ def run_backtest(
                 )
 
         # --- 2. Mark to market at today's close.
-        position_value = sum(
-            p.shares * float(close_px.at[day, p.ticker])
-            for p in positions.values()
-            if p.ticker in close_px.columns and pd.notna(close_px.at[day, p.ticker])
-        )
+        sector_values: dict[str, float] = {}
+        position_value = 0.0
+        for p in positions.values():
+            if p.ticker in close_px.columns and pd.notna(close_px.at[day, p.ticker]):
+                value = p.shares * float(close_px.at[day, p.ticker])
+                position_value += value
+                sector_values[p.sector] = sector_values.get(p.sector, 0.0) + value
         equity = cash + position_value
         equity_rows.append(
             {
@@ -239,8 +269,20 @@ def run_backtest(
                 "equity": equity,
                 "cash": cash,
                 "exposure": position_value / equity if equity else 0.0,
+                "holdings": len(positions),
+                "turnover": day_notional / equity if equity else 0.0,
+                "costs": day_costs,
+                "cumulative_costs": cumulative_costs,
             }
         )
+        if equity:
+            sector_rows.append(
+                {"date": day, "sector": "Cash", "weight": cash / equity}
+            )
+            for sector, value in sorted(sector_values.items()):
+                sector_rows.append(
+                    {"date": day, "sector": sector, "weight": value / equity}
+                )
 
         if day == trade_dates[-1]:
             break  # no next open to fill on; liquidation happens below
@@ -250,8 +292,9 @@ def run_backtest(
             indicators, constituents, config, min_dv, as_of=day,
             fundamentals_provider=fundamentals_provider,
             earnings_provider=earnings_provider,
+            light=True,
         )
-        rows_by_ticker = {row["ticker"]: row for _, row in snapshot.iterrows()}
+        rows_by_ticker = {row["ticker"]: row for row in snapshot.to_dict("records")}
 
         exiting: set[str] = set()
         for ticker, pos in positions.items():
@@ -275,7 +318,7 @@ def run_backtest(
         future_idx = date_index[day] + 5
         if future_idx < len(all_dates) and len(candidates):
             future_day = all_dates[future_idx]
-            for _, cand in candidates.iterrows():
+            for cand in candidates.to_dict("records"):
                 t = cand["ticker"]
                 if t in close_px.columns:
                     now, later = close_px.at[day, t], close_px.at[future_day, t]
@@ -308,7 +351,7 @@ def run_backtest(
                     selected, new_budget, config.max_position_weight
                 )
                 for (_, cand), weight in zip(selected.iterrows(), weights, strict=True):
-                    if weight <= 0:
+                    if not weight > 0:  # also rejects NaN weights
                         continue
                     pending.append(
                         {
@@ -326,21 +369,41 @@ def run_backtest(
 
     # --- 4. Liquidate anything still open at the final close (with costs).
     final_day = trade_dates[-1]
+    day_notional = 0.0
+    day_costs = 0.0
     for ticker, pos in list(positions.items()):
         if ticker in close_px.columns and pd.notna(close_px.at[final_day, ticker]):
-            fill = float(close_px.at[final_day, ticker]) * (1.0 - slip)
-            close_position(pos, fill, final_day, final_day, "end_of_backtest")
+            raw_close = float(close_px.at[final_day, ticker])
+            fill = raw_close * (1.0 - slip)
+            close_position(
+                pos, fill, final_day, final_day, "end_of_backtest",
+                slippage_cost=pos.shares * raw_close * slip,
+            )
     positions.clear()
     if equity_rows:
         equity_rows[-1]["equity"] = cash
         equity_rows[-1]["cash"] = cash
         equity_rows[-1]["exposure"] = 0.0
+        equity_rows[-1]["holdings"] = 0
+        equity_rows[-1]["cumulative_costs"] = cumulative_costs
+        equity_rows[-1]["costs"] = equity_rows[-1].get("costs", 0.0) + day_costs
+        if cash:
+            equity_rows[-1]["turnover"] = (
+                equity_rows[-1].get("turnover", 0.0) + day_notional / cash
+            )
+        # Final-day sector split is all cash after liquidation.
+        sector_rows = [r for r in sector_rows if r["date"] != final_day]
+        sector_rows.append({"date": final_day, "sector": "Cash", "weight": 1.0})
 
     equity_df = pd.DataFrame(equity_rows).set_index("date").sort_index()
     _, bench_equity = _benchmark_frame(
         benchmark_prices, equity_df.index, config.initial_cash
     )
     equity_df["benchmark_equity"] = bench_equity
+    equity_df["equity_no_cost_approx"] = (
+        equity_df["equity"] + equity_df["cumulative_costs"]
+    )
+    sector_exposure = pd.DataFrame(sector_rows, columns=["date", "sector", "weight"])
 
     trades_df = pd.DataFrame(trades, columns=TRADE_COLUMNS)
     avg_equity = float(equity_df["equity"].mean()) if len(equity_df) else np.nan
@@ -407,4 +470,5 @@ def run_backtest(
         metrics=metrics,
         warnings=warnings,
         split_metrics=split_metrics,
+        sector_exposure=sector_exposure,
     )
