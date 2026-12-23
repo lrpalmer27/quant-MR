@@ -1,0 +1,45 @@
+# Value-producer pairs test config (pre-registered 2026-12-23)
+# Companion to the pre-registered test design (docs/STRATEGY.md summary).
+# Research/paper only. Do not tune after seeing results without labelling exploratory.
+pairs_file: pairs.csv  # config/pairs.csv, 30 pre-registered pairs
+formation_days: 252
+trading_window_months: 6
+qualification:
+  min_return_correlation: 0.4
+  half_life_days: [5, 60]
+  min_price: 10
+  min_dollar_volume_us: 20000000
+  min_dollar_volume_tsx: 5000000
+signal:
+  z_window_days: 252
+  z_entry: 2.0
+  z_fresh_cross_lookback_days: 5
+  z_exit: 0.5
+  z_break_stop: 3.5
+  time_stop_days: 20
+  earnings_veto_days: 5
+  max_below_sma200_pct: 15
+portfolio:
+  long_only: {max_positions: 10, weight_each: 0.10}
+  market_neutral: {max_pairs: 10, long_each: 0.05, short_each: 0.05, cash_yield: 0.0}
+  max_pairs_per_group: 2
+  max_positions_per_name: 2
+costs:
+  slippage_bps_per_leg_side: 5
+  slippage_stress_bps: 10
+  borrow_bps_per_year: 50
+  borrow_stress_bps_per_year: 200
+variants:
+  A0: {type: control_buy_hold}
+  A1: {type: dip_buyer_variant_c, universe: pair_names}
+  P-LO1: {type: long_only, confirmation: none}
+  P-LO2: {type: long_only, confirmation: valuation_and_fundamental_veto}
+  P-MN1: {type: market_neutral, hedge: dollar, confirmation: valuation_and_fundamental_veto}
+  P-MN2: {type: market_neutral, hedge: beta_clipped_0.5_1.5, confirmation: valuation_and_fundamental_veto}
+primary_comparisons: [[P-LO2, A1], [P-LO2, P-LO1], [P-MN1, P-LO2]]
+adoption:
+  min_trades_per_arm: 100
+  min_contributing_pairs: 10
+  max_profit_share_one_pair_or_group: 0.40
+  mn_sharpe_advantage_required: 0.2
+  mn_max_drawdown_fraction_of_lo: 0.5

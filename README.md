@@ -11,9 +11,79 @@ worked. It's built for a group of friends to share strategies, learn how
 quantitative signals work, paper-trade, and compare strategy variants
 against each other with honest numbers.
 
+Display name: **Mean Reversion Buyer**. Repo is `quant-MR`; package and
+CLI command remain `dipbuyer`.
+
 It is **research / paper-trading only**: no broker connection, no live
 trading, no AI agents making decisions, and not financial advice. Every
 signal is a deterministic rule you can read in the source code.
+
+## What stocks are watched? Matched pairs (the main page)
+
+The app's centre is a **master watchlist of matched pairs**: two similar
+quality companies (same business driver) whose relative price should not
+drift too far apart. Every watched pair is checked on every scan — not
+one pair at a time. When one leg gets unusually cheap vs the other
+(qualified pair + fresh cross past 2σ), it is flagged:
+
+> **OPPORTUNITY: buy KO (laggard) / sell PEP (leader)** — KO is 2.3σ
+> cheap vs PEP.
+
+The watchlist lives in `config/watchlist.csv` (tracked, edit it freely),
+seeded with the 30 pre-registered pairs plus 12 published-research
+pairs pre-tracked (42 tracked; 33 more published pairs sit in the
+Explore pool, `config/candidate-pairs.csv` — see
+[docs/PUBLISHED_PAIRS.md](docs/PUBLISHED_PAIRS.md)):
+
+- **Beverages:** KO/PEP, KO/KDP
+- **Household/personal:** PG/CL, PG/KMB, CL/CHD
+- **Packaged food:** GIS/MDLZ
+- **Snacks/confectionery:** HSY/MDLZ
+- **Tobacco/nicotine:** MO/PM
+- **Discount retail:** WMT/COST, WMT/TGT
+- **Dollar retail:** DG/DLTR
+- **Grocery:** KR/ACI
+- **Canadian grocery:** L.TO/MRU.TO
+- **Home improvement:** HD/LOW
+- **Auto parts retail:** AZO/ORLY
+- **Fast food franchisors:** MCD/YUM, DPZ/YUM
+- **Waste:** WM/RSG
+- **Rails:** UNP/CSX
+- **Canadian rails:** CP.TO/CNR.TO
+- **Payments tolls:** V/MA
+- **Insurance brokers:** MRSH/AON
+- **P&C insurance:** PGR/TRV
+- **Pharma value:** ABBV/PFE
+- **Medtech:** SYK/ZBH
+- **Industrial distribution:** FAST/GWW
+- **Paint/coatings:** SHW/PPG
+- **Canadian banks:** RY.TO/TD.TO
+- **Pipelines:** ENB.TO/TRP.TO
+- **Utilities:** FTS.TO/EMA.TO
+
+**Watchlist vs Explore.** The **Watchlist** page (main page) checks the
+pairs you actively follow. **Find new pairs** scans quality-screen pass
+companies within the same grouping for new candidate pairs; add one and
+it joins the watchlist, marked exploratory until its confirmation date
+(it must re-qualify on later, untouched data). CLI equivalents:
+`dipbuyer watchlist scan|list|add|promote|demote` and
+`dipbuyer discover`. Moving pairs is one click in the local app
+(**＋ Track on main page** on Find new pairs, **Move back to Explore**
+on the Watchlist, bulk-select supported, undo for the last move);
+moves persist immediately to `config/watchlist.csv` (`status` column:
+`tracked`/`explore`) so you can commit your choices. Research
+candidates can also be dropped into `config/candidate-pairs.csv`
+(same columns) and appear in the Explore pool with no code change.
+
+Every opportunity carries a **trade ticket**: "BUY 142 shares of KO
+@ ~$63.10 = $8,960 + $6.20 costs. Needs +0.14% to break even" — with
+toggles for capital, position size, shares, and purchase-cost
+multiplier, plus a sensitivity table (costs x2/x3, volume 1/2/1/4)
+so you can see how much worse the deal gets.
+
+Paper/research signals only: the pairs sleeve is **shelved for real
+money** after the Phase 3 backtest verdict (below); monitoring and
+paper-tracking continue. Performance is always shown vs the **S&P 500**.
 
 ## Mean reversion, in plain English
 
@@ -53,6 +123,34 @@ downtrend. Phase 2 added three more guardrails:
 See [docs/STRATEGY.md](docs/STRATEGY.md) for the full rules and the
 variants we compare.
 
+## Benchmark and costs
+
+- **Benchmark = S&P 500 total return** everywhere (SPY adjusted-close
+  proxy, labelled as such; `^SP500TR` if supplied). Reports show strategy
+  vs S&P 500 equity, relative/excess curve, alpha/beta/information ratio
+  vs S&P 500, and relative drawdown. QQQ (Nasdaq), XIC.TO (TSX), and XLP
+  (pairs) are secondary context only, never the headline.
+- **Costs live in `config/costs.yaml`**, versioned and effective-dated:
+  commission ($/trade, $/share, bps), spread/slippage bps per leg/side,
+  borrow bps/year, FX bps. When broker/spread/borrow/FX changes, add a
+  schedule entry — no code change:
+
+```bash
+dipbuyer costs
+dipbuyer costs --set spread_slippage_bps_per_leg_side=7 \
+  --set borrow_bps_per_year=75 --effective-from 2027-01-01
+```
+
+  Backtests apply the entry effective on each trade date (earliest entry
+  before its start, labelled in code/results). Every run/snapshot records
+  cost-model version + hash. Reports quantify cost drag: total $, bps of
+  capital, average $/trade, % of gross profit consumed, gross-vs-net
+  average trade and Sharpe, plus current-vs-stress sensitivity. Viewer
+  cost edits are session-only unless you persist them in the config/CLI.
+  Shipped defaults reproduce the pre-registered pairs primary exactly:
+  5 bps/leg/side, 50 bps/year borrow, no commission/FX. Stress is
+  10 bps + 200 bps borrow and is sensitivity, not adoption evidence.
+
 ## How the pieces fit together
 
 ```
@@ -77,6 +175,7 @@ download data ────► compute signals ──► rank candidates ──�
   backtester, metrics), with a thin CLI and Streamlit app on top. The core
   has no UI dependencies, so you can experiment in notebooks/scripts.
 - `config/variants.yaml` — strategy variants A–H (+GH) as editable rules.
+- `config/costs.yaml` — versioned, effective-dated trade-cost model.
 - `config/universes/` — index constituent lists (small **seed** lists;
   refresh before real use, see below).
 - `tests/` — synthetic-data tests, no network. `notebooks/` — experiments.
@@ -148,8 +247,8 @@ Dependency options, all kept in sync:
 ## Usage
 
 ```bash
-# Download + cache prices (universe + benchmark). Universes: sp500,
-# nasdaq100, us (both, deduplicated), tsx. Benchmarks: SPY / QQQ / XIC.TO.
+# Download + cache prices. Universes: sp500, nasdaq100, us, tsx.
+# Headline benchmark always S&P 500/SPY; QQQ/XIC.TO secondary only.
 dipbuyer download-data --universe sp500 --years 10
 dipbuyer download-data --universe tsx
 
@@ -158,7 +257,7 @@ dipbuyer download-data --universe tsx
 dipbuyer scan --universe sp500 --variant C
 dipbuyer scan --universe tsx --date 2026-12-22 --offline   # cache only
 
-# Backtest one variant vs buy-and-hold benchmark, with costs.
+# Backtest one variant vs S&P 500 buy-and-hold, after config/costs.yaml costs.
 dipbuyer backtest --variant C --universe sp500 --start 2015-01-01 --end 2025-12-31
 dipbuyer backtest --variant C --universe sp500 --split-date 2021-01-01  # in/out of sample
 
@@ -169,6 +268,15 @@ dipbuyer backtest --variant C --universe sp500 --split-date 2021-01-01  # in/out
 dipbuyer compare --variants A B C D E F G H --universe sp500
 dipbuyer scan --universe sp500 --variant GH
 
+# Master watchlist: check ALL watched matched pairs for opportunities.
+dipbuyer watchlist scan        # opportunities first, plain status per pair
+dipbuyer ticket KO/PEP --capital 100000 --weight 0.10  # volume + cost + break-even
+dipbuyer watchlist list
+dipbuyer watchlist add WCN WM --group Waste --source discovery
+# Find NEW candidate pairs (exploratory; add via watchlist add).
+dipbuyer discover --demo       # synthetic, labelled
+dipbuyer discover
+dipbuyer costs                 # view cost assumptions (see Benchmark and costs)
 # Signal tracking: journal buy/sell signals and score what price did
 # afterwards (+1/3/5/10/20/60 trading days vs benchmark). Record after
 # the close for a true forward test; backtest signals are journaled
@@ -179,8 +287,6 @@ dipbuyer signals add --ticker AAPL --side sell --strategy friend-idea
 dipbuyer signals report            # scorecard + open/pending signals
 dipbuyer signals list --source live_forward
 
-# Visual viewer (Today / Stock detail / Backtest / Signal Lab /
-# Signal Tracking / Compare / Learn).
 # Skeptic audit ("shoulder demon"): could this result be luck? Placebo
 # test vs random eligible picks, honest HAC t-stat, parameter plateau,
 # concentration, cost/delay stress -> RED / AMBER / GREEN verdict with
@@ -189,7 +295,7 @@ dipbuyer skeptic --variants C --universe sp500 \
   --mechanism "panic overshoot in uptrending names; emotional sellers on the other side"
 dipbuyer skeptic --demo --variants A B C D E F G H GH   # synthetic, labelled
 
-# Visual viewer (Today / Stock detail / Backtest / Signal Lab / Compare / Learn).
+# Visual viewer (Watchlist / Find new pairs / Buy candidates today / ...).
 streamlit run src/dipbuyer/app.py
 
 # Freeze viewer results into results/ (gitignored) for phone review.
@@ -205,12 +311,30 @@ ruff check .
 
 Global options `--config-dir` and `--data-dir` go before the subcommand.
 
-## Visual viewer — see the signals, not just numbers
+## Visual viewer
 
 ```bash
 streamlit run src/dipbuyer/app.py
 ```
 
+One question per page. Answer first, three number tiles, one main chart.
+Everything else is behind **Show details**.
+
+- **Start here** — what this app does + page map.
+- **Buy candidates today** — who looks oversold now? (Today)
+- **Check one stock** — dip or falling knife? (Stock detail)
+- **Would this have worked?** — backtest vs S&P 500, after costs. (Backtest)
+- **Is the ranking real?** — do top scores win later? (Signal Lab)
+- **Which version is best?** — compare rule versions. (Compare)
+- **Pairs: laggard vs leader** — buy laggard only, or short leader too? (Pairs)
+- **How it works** — sliders + glossary. (Learn)
+
+Demo data is synthetic and labelled in one line. Real mode reads local
+caches only. Sidebar: Demo/Real, universe, version; date/ticker/costs are
+under Advanced. Cost edits there are session-only.
+
+One workflow, two speeds: local subsets (one page/arm/pair) vs full
+publishing workflow. Nothing web-only.
 Then open the local URL Streamlit prints (usually
 `http://localhost:8501`). No account, nothing leaves your machine.
 
@@ -302,7 +426,8 @@ How to read the two views people ask about:
 
 The same viewer results are also published as a static snapshot page
 you can check from your phone: **https://lrpalmer27.github.io/quant-MR/**
-— Today candidates, backtest tear sheet, and variant compare, frozen
+— Watchlist opportunities, Today candidates, backtest tear sheet,
+and variant compare, frozen
 with the generated-at / data as-of / source commit stated on the page.
 **Nothing in the web version doesn't happen locally first:** same
 engine, same analytics, same charts, same demo dataset, same numbers.
@@ -369,6 +494,77 @@ preserves history: removed tickers get `effective_to` = yesterday, new
 ones `effective_from` = today. Repeated refreshes build real membership
 history; a single fresh list is still today's constituents for the past.
 
+## Value-producer pairs (Phase 3) — laggard vs market-neutral
+
+A **pair** is two quality "producer" businesses sharing a cash-flow
+driver — Coca-Cola/PepsiCo, Home Depot/Lowe's, Waste Management/Republic,
+Visa/Mastercard. The repo ships **30 pre-registered pairs**
+(`config/pairs.csv`) and a 77-name quality-producer screen
+(`config/quality-producers.csv`, scored 0-100 on FCF yield, profitability,
+balance sheet, dividend discipline, growth sanity; pass >= 65 means
+"eligible for pair matching", not cheap and not a buy). Pairs are chosen
+economically first, statistics second — we never scan all ~125k possible
+pairs for pretty cointegration, because thousands of false pairs appear
+by construction.
+
+When one leg lags the other unusually (log-ratio z-score beyond +/-2,
+fresh cross, pair qualified on correlation/half-life/liquidity over the
+prior year), the **laggard** is the buy candidate. Two ways to trade it:
+
+- **Long-only laggard (P-LO2, primary):** buy the laggard only, after a
+  valuation-spread confirmation (FCF-yield / EV-EBIT / dividend-yield
+  spread in the laggard's favour) and fundamental vetoes (structural
+  break vs 200-day average, earnings where dates exist). Unknown
+  fundamentals = "unconfirmed", counted separately, never silently passed.
+- **Market-neutral (P-MN1):** long the laggard, short the leader,
+  dollar-neutral, on the *same* entry events — so the comparison isolates
+  whether the short leg earns its keep after borrow (50 bps/yr primary,
+  200 stress), leg costs (5 bps/leg/side, 10 stress), and short dividend
+  payments (total-return prices, counted exactly once). Paper only:
+  nothing here borrows stock or places orders.
+
+Controls: A0 equal-weight buy-and-hold of the pair names, A1 Mean Reversion Buyer
+variant C on the same names, P-LO1 ratio-only. Only three comparisons
+count for adoption — P-LO2 vs A1, P-LO2 vs P-LO1, P-MN1 vs P-LO2 — with
+cluster-bootstrap (by entry date) confidence intervals. **Adoption
+criteria were written before running anything:** >=100 trades/arm and
+>=10 contributing pairs or the verdict is "insufficient data"; P-LO2 must
+beat A1 on expectancy and Sharpe with CI excluding 0, stay positive at
+10 bps costs, and not be one pair/group carrying >40% of profit; P-MN1
+must add >=0.2 Sharpe and halve drawdown vs P-LO2 after stress costs.
+Negative 2020-latest expectancy, or break-stop exits outnumbering
+convergence exits, means shelve it. Thresholds live in
+`config/value-pairs.yaml`; tuning them after seeing results makes a run
+exploratory, not adoption evidence.
+
+```bash
+dipbuyer quality-screen            # score the 77 producers (immutable snapshot)
+dipbuyer pairs-scan                # today's pair signals (--pair KO/PEP = subset)
+dipbuyer pairs-backtest --arm P-LO2          # local subset, one arm
+dipbuyer pairs-compare             # full workflow: CSVs + HTML report in
+                                   # data/reports/pairs-<date>/, verdict printed
+```
+
+One workflow, two speeds: locally run subsets (one pair/arm/page);
+publishing runs the full compare. The viewer's **Watchlist** page
+checks every watched pair (ratio/z detail per pair, arm comparison
+under Show details) using the same engine; DEMO mode uses fictional
+synthetic pairs, labelled.
+
+**Phase 3 verdict: shelve it for real money.** The pre-registered
+adoption criteria were not met, so the sleeve is not traded with real
+capital; watchlist monitoring and paper-signal tracking continue so
+future evidence accumulates honestly.
+
+Pairs limitations, stated in every report: the pair list is today's names
+(survivorship bias — dead/merged producers are missing); taxes are not
+modelled (short-term gains and short dividends are tax-inefficient); FX
+is ignored for TSX pairs; earnings veto applies only where historical
+earnings dates actually exist, otherwise results are labelled
+earnings-unfiltered; statement-based ROIC and 3-5y FCF consistency are
+**not** implemented because the fundamentals provider has no financial
+statements — the v1 screen rubric stands rather than fabricating them.
+
 ## The Skeptic — a shoulder demon for backtests
 
 Every variant has an advocate; the Skeptic is the other voice. Before
@@ -433,9 +629,9 @@ design, gate table, and V2 roadmap (deflated Sharpe, PBO, SPA):
   return gaps. Downloads are cached to CSV; scans/backtests then run
   offline and reproducibly. Adjusted prices drive indicators/returns;
   raw prices drive fill simulation.
-- **Costs are modeled, taxes are not.** Default 5 bps slippage/spread per
-  side, 0 commission, fractional shares, fills at next open. Short holds
-  mean real spreads and taxes matter more than the model suggests.
+- **Costs are modeled, taxes are not.** See `config/costs.yaml` above.
+  Fractional shares, fills at next open. Short holds mean real spreads
+  and taxes matter more than the model suggests.
 - **Fundamentals are current snapshots, stamped honestly.** yfinance
   `info` gives today's profitability/leverage/FCF, so each cached row is
   `as_of` its fetch date and is *invisible* to earlier backtest
@@ -481,8 +677,7 @@ human-readable reasoning. The engine itself is deterministic and non-agentic.
 ## Roadmap
 
 See [docs/PLAN.md](docs/PLAN.md): Phase 2 (fundamentals/earnings +
-point-in-time constituents + TSX refresh) and the V1–V3 visual viewer
-(Today / Stock detail / tear sheet / Signal Lab / Compare / Learn,
-with offline DEMO mode) are done; Phase 3 per-friend paper-trade
-leaderboard is next, then Phase 4 scheduled scans/alerts, Phase 5
+point-in-time constituents + TSX refresh), the V1–V3 visual viewer, and
+Phase 3 value-producer pairs are done; Phase 4 per-friend paper-trade
+leaderboard is next, then Phase 5 scheduled scans/alerts, Phase 6
 research extras.

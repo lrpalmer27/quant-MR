@@ -1,4 +1,4 @@
-# Roadmap
+# Mean Reversion Buyer — roadmap
 
 Phase 1 (merged): deterministic engine, scanner, backtester, CLI,
 Streamlit dashboard, variants A–F, SQLite snapshots/runs, tests, docs.
@@ -7,21 +7,14 @@ Local-first, paper only, no agents, no broker.
 Phase 2 (merged): fundamentals quality filter (variant G), earnings
 veto (variant H, GH = both), point-in-time constituents, TSX refresh.
 
-Visual viewer V1-V3 (this PR): Streamlit + Plotly pages — Today
-(regime banner, sector treemap, candidate cards, near misses), Stock
-detail (linked candle/RSI/z/IBS panes, score waterfall, quality/
-earnings panel), Backtest tear sheet (equity with/without costs,
-underwater + worst-5, rolling stats, monthly heatmap, sector/cash,
-trade diagnostics, standalone HTML export), Signal Lab (decile
-forward returns, Rank IC, event study, ablation, turnover from saved
-snapshots), Compare (small multiples, risk-return, metrics heatmap,
-parameter-landscape view for future sweep CSVs), Learn (slider
-playground, anatomy of a trade, glossary). Linked sidebar parameters,
-question titles + takeaways + raw-data expanders, colorblind-safe
-palette, deterministic DEMO mode for offline exploration. Pure chart
-builders in charts.py, pure analytics in analytics.py; backtest output
-gained per-day holdings/turnover/costs/sector-exposure series.
-Next: Phase 3.
+Visual viewer V1-V3 + clarity redesign: one question per page
+(Start here / Buy candidates today / Check one stock / Would this have
+worked? / Is the ranking real? / Which version is best? / Pairs:
+laggard vs leader / How it works), answer first, max three tiles, one
+main chart, depth behind Show details. Headline benchmark is S&P 500
+total return everywhere; QQQ/XIC/XLP secondary only. Costs are the
+versioned effective-dated config/costs.yaml model, recorded on runs.
+Next: Phase 4 (friends/paper/leaderboard).
 
 Each phase below is written as future GitHub issues with acceptance
 criteria. Build in order; each phase should stay usable on its own.
@@ -53,20 +46,39 @@ Acceptance: one command or a short manual procedure in README; as_of updated.
 
 ## Visual viewer V1–V3 ✅ done
 
-Acceptance met: a friend can open Today, name the top candidate and
-why, open its chart and point to the stretch, then open a backtest
-and say whether it beat the benchmark and what the worst drawdown
-felt like — in DEMO mode before any download, or on real caches.
-Signal follow-through (formerly a Phase 3 issue) is delivered here
-as the Signal Lab; paper-trade/leaderboard remain Phase 3.
+Acceptance: within 10 seconds per page, a first-time viewer can say
+what question it answers and what the answer is. Signal follow-through
+is delivered as Is the ranking real? (Signal Lab).
 
-## Phase 3 — Friends, paper trades, leaderboard (next)
+## Phase 3 — Value-producer pairs ✅ done
+
+30 pre-registered economic pairs (`config/pairs.csv`), 77-name
+quality-producer screen, walk-forward 12m formation / 6m trading,
+arms A0/A1/P-LO1/P-LO2/P-MN1/P-MN2 with fair capital, borrow/cost
+stress, cluster-bootstrap primary comparisons, pre-registered
+adoption/kill criteria, CLI (`quality-screen`, `pairs-scan`,
+`pairs-backtest`, `pairs-compare`). Verdict: **shelve for real money**
+(criteria not met); monitoring/paper continues via the master
+**Watchlist** main page (`config/watchlist.csv`, status
+tracked/explore, one-click promote/demote) + **Find new pairs**
+exploratory discovery (`dipbuyer discover`, trial-ledger counted,
+candidate pool in `config/candidate-pairs.csv`). Also delivered:
+signal tracking journal (Did past signals work?), Skeptic V1
+noise/luck auditor, GitHub Pages snapshot (Watchlist section first,
+no warning banner/tab), S&P 500 headline benchmark + versioned
+cost model (`config/costs.yaml`), clarity redesign (one question
+per page). Shorts are
+simulated paper-only in the market-neutral arms; live short selling
+remains a non-goal. Statement-based ROIC / FCF consistency deferred
+(no statement provider) — v1 screen rubric kept, stated plainly.
+
+## Phase 4 — Friends, paper trades, leaderboard (next)
 
 ### Issue: Paper-trade tracking per friend
 Record paper entries/exits per owner (storage table exists), mark to
 market from cached prices, show per-owner and per-variant results.
 Acceptance: trades are append-only, results show expectancy/drawdown/R
-multiples vs benchmark, nobody can edit history.
+multiples vs S&P 500, nobody can edit history.
 
 ### Issue: Shared leaderboard + idea cards
 Each signal/idea carries owner, thesis, invalidation, and timestamp;
@@ -77,9 +89,9 @@ exportable summary for the group chat.
 ### Issue: Signal follow-through report ✅ (delivered in viewer V3)
 For every saved snapshot, report 1/3/5/10-day forward returns of ranked
 candidates (taken or not). Acceptance: Rank IC over time, hit rate by
-score decile, no look-ahead in forward windows. Done in Signal Lab.
+score decile, no look-ahead in forward windows. Done in Is the ranking real?
 
-## Phase 4 — Scheduled scans and alerts
+## Phase 5 — Scheduled scans and alerts
 
 ### Issue: Daily scheduled scan
 Run the scan after market close on a schedule (local cron/Task Scheduler
@@ -91,7 +103,7 @@ Notify only on material events: exit triggers on paper positions, new
 top-ranked candidates, regime flips. Acceptance: no routine no-news
 pings; alert contains score, reasons, and risk flags.
 
-## Phase 5 — Research extras
+## Phase 6 — Research extras
 
 ### Issue: vectorbt parameter sweeps (optional extra)
 Sweep RSI/z-score thresholds and exit rules with walk-forward validation.
@@ -102,15 +114,15 @@ comparison; results recorded with config hashes; Commons Clause noted.
 Generate HTML tear sheets for saved runs. Acceptance: core metrics remain
 ours; tear sheet is an export, not a dependency of the engine.
 
-### Issue: Pairs / spread mean reversion (new strategy family)
-Cointegration-based pairs as a separate sleeve with its own rules and
-track record — not blended into Mean Reversion Buyer. Acceptance: own config,
-own backtest path, own docs page.
+### Issue: Pairs / spread mean reversion ✅ (delivered as Phase 3)
+Pre-registered economic pairs (not all-pairs cointegration scan) as a
+separate sleeve with own config, backtest path, CLI, viewer page, docs.
 
 ## Non-goals (all phases, until explicitly revisited)
 
 - Live/broker trading or auto-trading of any kind.
 - LLM agents in the signal path. Explanations stay deterministic strings.
-- Short selling (the mirror side has squeeze/borrow risks and weaker
-  evidence; revisit only with data).
+- Live short selling. (Phase 3 simulates shorts paper-only in the
+  market-neutral pairs arms to test whether the short leg earns its
+  keep; that is measurement, not a trading permission.)
 - Pooling money or managing anyone else's account.

@@ -402,7 +402,9 @@ def test_html_tearsheet_export(dip_prices, benchmark_prices, constituents):
     page = tearsheet_html(result, demo=True)
     assert page.startswith("<!DOCTYPE html>")
     assert "DEMO / SYNTHETIC" in page
-    assert "Headline metrics vs doing nothing" in page
+    assert "Mean Reversion Buyer" in page
+    assert "Headline metrics vs S&P 500" in page
+    assert "What costs ate" in page
     assert "Worst drawdown periods" in page
     assert result.config.config_hash() in page
     assert "plotly" in page.lower()

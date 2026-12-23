@@ -13,7 +13,8 @@ below exist to separate "panic" from "falling knife".
 
 **Universe.** S&P 500 / Nasdaq-100 (ranked together or separately) and
 S&P/TSX Composite (ranked separately — different currency and sector mix).
-Benchmarks: SPY, QQQ, XIC.TO.
+Headline benchmark: **S&P 500 total return** (SPY adjusted-close proxy)
+everywhere. QQQ/XIC.TO/XLP are secondary context only.
 
 **Filters — a stock must pass all of these to be buyable:**
 
@@ -83,7 +84,9 @@ ranges. A held position in a since-removed ticker keeps being
 exit-managed; removal alone doesn't force a sale.
 
 **Execution honesty.** Signals use today's close, so backtest fills happen
-at **tomorrow's open**, with slippage/spread modeled per side. Buying at
+at **tomorrow's open**. Costs come from versioned effective-dated
+`config/costs.yaml` (commission, spread/slippage, borrow, FX), applied
+on each trade date and recorded by version/hash on every run. Buying at
 the same close that generated the signal would be look-ahead bias.
 
 ## Variants (config/variants.yaml)
@@ -104,8 +107,8 @@ the same close that generated the signal would be look-ahead bias.
 Each friend can own a variant. Judge them on expectancy per trade,
 max drawdown, Sharpe, and Rank IC — not win rate alone (mean reversion
 wins often and small, and loses rarely and bigger; expectancy is the
-honest score). Always compare against buy-and-hold of the benchmark,
-after costs, and remember the survivorship-bias warning in the README.
+honest score). Always compare against S&P 500 buy-and-hold,
+after costs (excess/relative curve, alpha/beta/IR, relative drawdown), and remember the survivorship-bias warning in the README.
 
 ## Glossary
 
@@ -126,3 +129,20 @@ after costs, and remember the survivorship-bias warning in the README.
   growth from point-in-time fundamentals; unknown stays unknown.
 - **Point-in-time** — a decision may only use data that existed on that
   date. The opposite is look-ahead bias, the classic backtest lie.
+
+
+## Phase 3: value-producer pairs (separate sleeve)
+
+Not blended into the dip-buying sleeve. Thirty pre-registered economic pairs of
+quality producers (shared cash-flow driver); log-ratio z-score with
+lagged mean/std; fresh-cross entry at |z| >= 2.0 in walk-forward
+qualified pairs (252d formation: correlation > 0.4, half-life 5-60d,
+liquidity gates); exits at z 0.5 convergence / 20d time stop / |z| >= 3.5
+break stop with the pair disabled until next formation. P-LO2 (long-only
+laggard + valuation confirmation + fundamental veto) is the primary
+candidate; P-MN1 (dollar-neutral, same events) tests the short leg;
+A0/A1/P-LO1 are controls. Adoption/kill criteria are pre-registered in
+`config/value-pairs.yaml` and the README pairs section — including
+"insufficient data" and "shelve it" as valid verdicts. Unknown
+fundamentals = unconfirmed, never silently passed; survivorship bias
+(today's pair list) and unmodelled taxes stated in every report.

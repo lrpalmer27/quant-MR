@@ -40,7 +40,15 @@ from dipbuyer.data.provider import (
 
 FUNDAMENTALS_COLUMNS = [
     "ticker", "as_of", "fetched_at", "roe", "roa", "profit_margin",
-    "debt_to_equity", "free_cash_flow", "revenue_growth", "source",
+    "debt_to_equity", "free_cash_flow", "revenue_growth",
+    # Phase 3 screen/valuation fields; blank in older cache rows = unknown.
+    "market_cap", "ebitda", "total_debt", "total_cash", "operating_margin",
+    "gross_margin", "dividend_yield", "payout_ratio", "ev_ebitda", "ev_ebit",
+    "source",
+]
+_EXTRA_FIELDS = [
+    "market_cap", "ebitda", "total_debt", "total_cash", "operating_margin",
+    "gross_margin", "dividend_yield", "payout_ratio", "ev_ebitda", "ev_ebit",
 ]
 EARNINGS_COLUMNS = ["ticker", "earnings_date", "known_from", "fetched_at", "source"]
 
@@ -109,6 +117,7 @@ def load_fundamentals_csv(path: str | Path) -> list[FundamentalsRecord]:
                 debt_to_equity=_to_float(row.get("debt_to_equity")),
                 free_cash_flow=_to_float(row.get("free_cash_flow")),
                 revenue_growth=_to_float(row.get("revenue_growth")),
+                **{f: _to_float(row.get(f)) for f in _EXTRA_FIELDS},
                 source=str(row.get("source") or "csv"),
             )
         )
@@ -151,7 +160,9 @@ def save_fundamentals_csv(records: list[FundamentalsRecord], path: str | Path) -
             "roe": r.roe, "roa": r.roa, "profit_margin": r.profit_margin,
             "debt_to_equity": r.debt_to_equity,
             "free_cash_flow": r.free_cash_flow,
-            "revenue_growth": r.revenue_growth, "source": r.source,
+            "revenue_growth": r.revenue_growth,
+            **{f: getattr(r, f) for f in _EXTRA_FIELDS},
+            "source": r.source,
         }
         for r in sorted(merged.values(), key=lambda r: (r.ticker, r.as_of))
     ]
@@ -198,6 +209,9 @@ def fundamentals_record_from_info(
     debt_to_equity = _to_float(info.get("debtToEquity"))
     if debt_to_equity is not None:
         debt_to_equity = debt_to_equity / 100.0
+    dividend_yield = _to_float(info.get("dividendYield"))
+    if dividend_yield is not None:
+        dividend_yield = dividend_yield / 100.0  # Yahoo percent -> fraction
     record = FundamentalsRecord(
         ticker=ticker,
         as_of=fetched_at,  # current snapshot: usable from fetch date only
@@ -208,10 +222,21 @@ def fundamentals_record_from_info(
         debt_to_equity=debt_to_equity,
         free_cash_flow=_to_float(info.get("freeCashflow")),
         revenue_growth=_to_float(info.get("revenueGrowth")),
+        market_cap=_to_float(info.get("marketCap")),
+        ebitda=_to_float(info.get("ebitda")),
+        total_debt=_to_float(info.get("totalDebt")),
+        total_cash=_to_float(info.get("totalCash")),
+        operating_margin=_to_float(info.get("operatingMargins")),
+        gross_margin=_to_float(info.get("grossMargins")),
+        dividend_yield=dividend_yield,
+        payout_ratio=_to_float(info.get("payoutRatio")),
+        ev_ebitda=_to_float(info.get("enterpriseToEbitda")),
+        # ev_ebit: yfinance info does not supply EBIT; stays unknown.
         source="yfinance",
     )
     fields = [record.roe, record.roa, record.profit_margin,
-              record.debt_to_equity, record.free_cash_flow, record.revenue_growth]
+              record.debt_to_equity, record.free_cash_flow, record.revenue_growth,
+              record.market_cap, record.operating_margin]
     return record if any(f is not None for f in fields) else None
 
 

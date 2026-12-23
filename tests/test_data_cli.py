@@ -58,7 +58,9 @@ def test_load_universes_and_us_dedupe():
     tsx = load_universe("tsx", CONFIG_DIR)
     us = load_universe("us", CONFIG_DIR)
     assert sp500.benchmark == "SPY"
-    assert tsx.benchmark == "XIC.TO"
+    # Headline benchmark is always S&P 500; XIC is secondary context.
+    assert tsx.benchmark == "SPY"
+    assert tsx.secondary_benchmark == "XIC.TO"
     assert all(t.endswith(".TO") for t in tsx.tickers)
     assert len(us.tickers) == len(set(us.tickers))  # overlaps deduplicated
     assert "AAPL" in us.tickers
@@ -70,7 +72,8 @@ def test_cli_help(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--help"])
     assert exc.value.code == 0
-    assert "dipbuyer" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Mean Reversion Buyer" in out and "dipbuyer" in out
 
 
 def test_cli_scan_and_backtest_offline_from_cache(tmp_path, capsys):

@@ -93,7 +93,7 @@ def test_demo_reuses_local_viewer_dataset_and_engine(demo):
     assert "Snapshot, not live" not in page
     # Same chart builders as the local viewer (treemap + tear sheet).
     assert "Where is the opportunity in the universe today?" in page
-    assert "Did it beat doing nothing" in page
+    assert "Strategy vs S&P 500, after costs" in page
 
 
 def test_demo_is_deterministic(demo):
@@ -115,7 +115,7 @@ def test_provenance_and_full_workflow_fields(demo):
         "backtest_end", "compare_variants", "warnings",
     ):
         assert field in prov, field
-    assert prov["sections"] == ["today", "backtest", "compare"]
+    assert prov["sections"] == ["watchlist", "today", "backtest", "compare"]
     assert prov["full_workflow"] is True
     # Variant C row in compare matches the tear sheet (same run reused).
     c_row = demo["compare"]["variants"][0]
@@ -137,7 +137,7 @@ def test_subset_today_only_skips_backtest_and_compare():
     assert snap["compare"] is None
     assert snap["summary"]["candidate_count"] is not None
     page = render_html(snap)
-    assert "Partial snapshot" in page
+    assert "Partial snapshot" not in page  # banner removed (PR #8)
     assert 'id="today"' in page
     assert 'id="backtest"' not in page
     assert 'id="compare"' not in page
@@ -163,8 +163,9 @@ def test_subset_backtest_only_and_compare_only():
 
 
 def test_normalize_sections():
-    assert normalize_sections(None) == ("today", "backtest", "compare")
+    assert normalize_sections(None) == ("watchlist", "today", "backtest", "compare")
     assert normalize_sections("compare,today") == ("today", "compare")
+    assert normalize_sections("today,watchlist") == ("watchlist", "today")
     assert normalize_sections(["backtest", "backtest"]) == ("backtest",)
     with pytest.raises(SiteBuildError, match="Unknown section"):
         normalize_sections(["signal-lab"])
@@ -312,8 +313,8 @@ def test_publish_workflow_shape():
 
     text = workflow_path.read_text(encoding="utf-8")
     # Publishing runs the FULL workflow; subsets are local-only.
-    assert "build_site.py --demo --full" in text
-    assert "build_site.py --full" in text
+    assert "build_site.py --demo --out results" in text
+    assert "--universe" in text and "--out results" in text
     assert "build_site.py --only" not in text
     # Publishes only to gh-pages, never back to main (no self-trigger),
     # and uses no third-party deploy action / artifact deploy flow.

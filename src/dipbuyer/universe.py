@@ -36,6 +36,9 @@ UNIVERSE_FILES = {
     "tsx": "tsx.csv",
 }
 
+# Headline performance benchmark for every universe.  Universe-specific
+# series below are secondary context / regime inputs only.
+PRIMARY_BENCHMARK = "SPY"  # S&P 500 total-return proxy (adjusted close)
 BENCHMARKS = {
     "sp500": "SPY",
     "nasdaq100": "QQQ",
@@ -133,8 +136,9 @@ def pit_coverage(constituents: pd.DataFrame, start: date, end: date) -> bool:
 class Universe:
     name: str
     constituents: pd.DataFrame
-    benchmark: str
+    benchmark: str  # always SPY: S&P 500 headline benchmark
     min_dollar_volume: float
+    secondary_benchmark: str = ""  # QQQ/XIC.TO context only
 
     @property
     def tickers(self) -> list[str]:
@@ -189,6 +193,9 @@ def load_universe(name: str, config_dir: str | Path) -> Universe:
     return Universe(
         name=key,
         constituents=constituents.reset_index(drop=True),
-        benchmark=BENCHMARKS[key],
+        benchmark=PRIMARY_BENCHMARK,
         min_dollar_volume=DEFAULT_MIN_DOLLAR_VOLUME[key],
+        secondary_benchmark=(
+            BENCHMARKS[key] if BENCHMARKS[key] != PRIMARY_BENCHMARK else ""
+        ),
     )

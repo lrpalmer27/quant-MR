@@ -1,4 +1,8 @@
-"""Command-line interface: download-data | scan | backtest | compare | signals | skeptic.
+"""Mean Reversion Buyer command-line interface (package/CLI: dipbuyer).
+
+download-data | scan | backtest | compare | watchlist | discover |
+costs | quality-screen | pairs-scan | pairs-backtest | pairs-compare |
+signals | skeptic.
 
 Thin layer over the engine. Data comes from the CSV cache; missing data is
 downloaded via yfinance unless ``--offline`` is given. The ``signals``
@@ -18,6 +22,7 @@ import pandas as pd
 
 from dipbuyer.backtest import run_backtest
 from dipbuyer.config import StrategyConfig, default_config_dir, get_variant, load_variants
+from dipbuyer.costs import COST_FIELDS, load_cost_model, update_cost_model
 from dipbuyer.data.cache import CachedProvider, PriceCache
 from dipbuyer.data.fundamentals import (
     CachedEarningsProvider,
@@ -66,6 +71,11 @@ def _provider(data_dir: Path) -> CachedProvider:
     return CachedProvider(YFinanceProvider(), PriceCache(data_dir / "cache"))
 
 
+def _cost_model(args: argparse.Namespace):
+    path = getattr(args, "costs_file", None) or (args.config_dir / "costs.yaml")
+    return load_cost_model(path)
+
+
 def _load_prices(
     universe: Universe,
     start: date,
@@ -73,23 +83,29 @@ def _load_prices(
     *,
     data_dir: Path,
     offline: bool,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return (universe prices, benchmark prices), cache-first."""
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Return (universe, S&P 500 primary, secondary) prices, cache-first."""
     cache = PriceCache(data_dir / "cache")
     tickers = universe.tickers
+    secondary_ticker = universe.secondary_benchmark
     if offline:
         prices = cache.load(tickers)
         benchmark = cache.load([universe.benchmark])
+        secondary = cache.load([secondary_ticker]) if secondary_ticker else benchmark.iloc[0:0]
         if len(prices) == 0:
             raise SystemExit(
                 "No cached prices found and --offline was given. "
                 f"Run: dipbuyer download-data --universe {universe.name}"
             )
-        return prices, benchmark
+        return prices, benchmark, secondary
     provider = _provider(data_dir)
     prices = provider.get_prices(tickers, start, end)
     benchmark = provider.get_prices([universe.benchmark], start, end)
-    return prices, benchmark
+    secondary = (
+        provider.get_prices([secondary_ticker], start, end)
+        if secondary_ticker else benchmark.iloc[0:0]
+    )
+    return prices, benchmark, secondary
 
 
 def _fmt_pct(value: float) -> str:
@@ -104,14 +120,26 @@ def _print_metrics(metrics: dict[str, float]) -> None:
         ("Avg hold (days)", f"{metrics.get('avg_hold_days', float('nan')):.1f}"),
         ("Total return", _fmt_pct(metrics.get("total_return"))),
         ("CAGR", _fmt_pct(metrics.get("cagr"))),
-        ("Benchmark total return", _fmt_pct(metrics.get("benchmark_total_return"))),
-        ("Excess total return", _fmt_pct(metrics.get("excess_total_return"))),
+        ("S&P 500 total return", _fmt_pct(metrics.get("benchmark_total_return"))),
+        ("Excess vs S&P 500", _fmt_pct(metrics.get("excess_total_return"))),
+        ("Excess CAGR vs S&P 500", _fmt_pct(metrics.get("excess_cagr"))),
+        ("Relative drawdown vs S&P", _fmt_pct(metrics.get("relative_max_drawdown"))),
         ("Sharpe", f"{metrics.get('sharpe', float('nan')):.2f}"),
         ("Sortino", f"{metrics.get('sortino', float('nan')):.2f}"),
         ("Max drawdown", _fmt_pct(metrics.get("max_drawdown"))),
-        ("Alpha (ann.)", _fmt_pct(metrics.get("alpha_annualized"))),
-        ("Beta", f"{metrics.get('beta', float('nan')):.2f}"),
-        ("Information ratio", f"{metrics.get('information_ratio', float('nan')):.2f}"),
+        ("Alpha vs S&P 500 (ann.)", _fmt_pct(metrics.get("alpha_annualized"))),
+        ("Beta vs S&P 500", f"{metrics.get('beta', float('nan')):.2f}"),
+        ("Info ratio vs S&P 500", f"{metrics.get('information_ratio', float('nan')):.2f}"),
+        ("Total costs ($)", f"{metrics.get('total_costs', float('nan')):,.0f}"),
+        ("Costs (bps avg capital)", f"{metrics.get('costs_bps_of_avg_capital', float('nan')):.1f}"),
+        ("Avg cost / trade ($)", f"{metrics.get('avg_cost_per_trade', float('nan')):,.2f}"),
+        ("% gross profit eaten", _fmt_pct(metrics.get("pct_gross_profit_consumed"))),
+        ("Avg trade gross/net",
+         f"{_fmt_pct(metrics.get('gross_expectancy_per_trade'))} / "
+         f"{_fmt_pct(metrics.get('expectancy_per_trade'))}"),
+        ("Sharpe gross/net",
+         f"{metrics.get('gross_sharpe_approx', float('nan')):.2f} / "
+         f"{metrics.get('sharpe', float('nan')):.2f}"),
         ("Turnover (x avg equity)", f"{metrics.get('turnover', float('nan')):.1f}"),
         ("Avg exposure", _fmt_pct(metrics.get("avg_exposure"))),
         ("Rank IC (score vs fwd 5d)", f"{metrics.get('rank_ic', float('nan')):.3f}"),
@@ -126,10 +154,15 @@ def cmd_download_data(args: argparse.Namespace) -> int:
     start = end - timedelta(days=int(args.years * 365.25))
     provider = _provider(args.data_dir)
     tickers = [*universe.tickers, universe.benchmark]
+    if universe.secondary_benchmark:
+        tickers.append(universe.secondary_benchmark)
     prices = provider.get_prices(tickers, start, end, force_refresh=True)
     print(
         f"Downloaded/cached {len(prices)} rows for {prices['ticker'].nunique()} "
-        f"tickers ({universe.name} + {universe.benchmark}) into {args.data_dir / 'cache'}"
+        f"tickers ({universe.name} + S&P 500/SPY"
+        + (f" + secondary {universe.secondary_benchmark}"
+           if universe.secondary_benchmark else "")
+        + f") into {args.data_dir / 'cache'}"
     )
     _download_phase2(universe, args.data_dir)
     return 0
@@ -169,7 +202,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     config = get_variant(args.config_dir / "variants.yaml", args.variant)
     end = date.fromisoformat(args.date) if args.date else date.today()
     start = end - timedelta(days=WARMUP_DAYS)
-    prices, benchmark = _load_prices(
+    prices, benchmark, secondary = _load_prices(
         universe, start, end, data_dir=args.data_dir, offline=args.offline
     )
     indicators = compute_indicator_frame(prices, benchmark, config.rsi_period)
@@ -182,9 +215,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
     candidates = ranked_candidates(snapshot)
     selected = select_candidates(candidates, config, slots=config.max_positions)
 
+    regime = secondary if len(secondary) else benchmark
     bench_close = (
-        benchmark.sort_values("date").set_index("date")["adj_close"]
-        if len(benchmark) else pd.Series(dtype=float)
+        regime.sort_values("date").set_index("date")["adj_close"]
+        if len(regime) else pd.Series(dtype=float)
     )
     exposure = regime_exposure(bench_close, config)
     weights = target_weights(selected, config, exposure)
@@ -207,8 +241,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
     if not args.no_save:
         storage = Storage(args.data_dir / "dipbuyer.db")
+        model = _cost_model(args)
         snapshot_id = storage.save_snapshot(
-            snapshot, universe=universe.name, as_of=str(end), config=config
+            snapshot, universe=universe.name, as_of=str(end), config=config,
+            cost_model_version=model.version,
+            cost_model_hash=model.config_hash(),
         )
         print(f"\nSaved immutable snapshot {snapshot_id} to {args.data_dir / 'dipbuyer.db'}")
     print("Research/paper only — not financial advice.")
@@ -218,6 +255,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
 def _run_one_backtest(
     args: argparse.Namespace, universe: Universe, config: StrategyConfig,
     prices: pd.DataFrame, benchmark: pd.DataFrame,
+    secondary: pd.DataFrame | None = None,
 ):
     start = date.fromisoformat(args.start)
     end = date.fromisoformat(args.end)
@@ -231,6 +269,10 @@ def _run_one_backtest(
         min_dollar_volume=universe.min_dollar_volume,
         start=start, end=end, split_date=split,
         fundamentals_provider=fundamentals, earnings_provider=earnings,
+        cost_model=_cost_model(args),
+        regime_benchmark_prices=secondary,
+        secondary_benchmark_ticker=universe.secondary_benchmark,
+        secondary_benchmark_prices=secondary,
     )
 
 
@@ -239,11 +281,15 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     config = get_variant(args.config_dir / "variants.yaml", args.variant)
     start = date.fromisoformat(args.start) - timedelta(days=WARMUP_DAYS)
     end = date.fromisoformat(args.end)
-    prices, benchmark = _load_prices(
+    prices, benchmark, secondary = _load_prices(
         universe, start, end, data_dir=args.data_dir, offline=args.offline
     )
-    result = _run_one_backtest(args, universe, config, prices, benchmark)
-    print(f"Backtest {universe.name} variant {config.name}: {config.description}")
+    result = _run_one_backtest(
+        args, universe, config, prices, benchmark, secondary)
+    print(f"Mean Reversion Buyer backtest {universe.name} variant "
+          f"{config.name}: {config.description}")
+    print(f"Benchmark: {result.benchmark_label}; costs: "
+          f"v{result.cost_model_version} ({result.cost_model_hash})")
     for warning in result.warnings:
         print(warning)
     _print_metrics(result.metrics)
@@ -263,7 +309,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     variants = load_variants(args.config_dir / "variants.yaml")
     start = date.fromisoformat(args.start) - timedelta(days=WARMUP_DAYS)
     end = date.fromisoformat(args.end)
-    prices, benchmark = _load_prices(
+    prices, benchmark, secondary = _load_prices(
         universe, start, end, data_dir=args.data_dir, offline=args.offline
     )
     rows = []
@@ -272,7 +318,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     for name in args.variants:
         if name not in variants:
             raise SystemExit(f"Unknown variant {name!r}. Available: {sorted(variants)}")
-        result = _run_one_backtest(args, universe, variants[name], prices, benchmark)
+        result = _run_one_backtest(args, universe, variants[name], prices, benchmark, secondary)
         for warning in result.warnings:
             if warning not in warnings_printed:
                 print(warning)
@@ -285,10 +331,470 @@ def cmd_compare(args: argparse.Namespace) -> int:
     table = pd.DataFrame(rows).set_index("variant")
     columns = [
         "num_trades", "win_rate", "expectancy_per_trade", "avg_hold_days",
-        "total_return", "benchmark_total_return", "sharpe", "max_drawdown",
-        "turnover", "avg_exposure", "rank_ic",
+        "total_return", "benchmark_total_return", "excess_cagr",
+        "alpha_annualized", "beta", "information_ratio",
+        "relative_max_drawdown", "sharpe", "max_drawdown", "total_costs",
+        "costs_bps_of_avg_capital", "turnover", "avg_exposure", "rank_ic",
     ]
     print(table[[c for c in columns if c in table]].round(3).to_string())
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: quality-producer screen + value-producer pairs
+# ---------------------------------------------------------------------------
+
+def _pairs_setup(args):
+    from dipbuyer.pairs import load_pairs, load_pairs_config
+
+    config = load_pairs_config(args.config_dir / "value-pairs.yaml")
+    pairs = load_pairs(args.config_dir / config.pairs_file)
+    if getattr(args, "pair", None):
+        pairs = [p for p in pairs if p.pair_id == args.pair]
+        if not pairs:
+            raise SystemExit(f"Unknown pair {args.pair!r} (format KO/PEP)")
+    return config, pairs
+
+
+def _load_pair_prices(args, pairs, start, end):
+    """Pair names + SPY/XLP, cache-first; --offline never downloads."""
+    from dipbuyer.pairs import pair_names
+
+    tickers = [*pair_names(pairs), "SPY", "XLP"]
+    cache = PriceCache(args.data_dir / "cache")
+    if args.offline:
+        prices = cache.load(tickers)
+        if len(prices) == 0:
+            raise SystemExit(
+                "No cached pair prices and --offline given. Run without "
+                "--offline once to download into data/cache/.")
+        return prices
+    provider = _provider(args.data_dir)
+    return provider.get_prices(tickers, start, end)
+
+
+def _earnings_known(args, pairs, start, end) -> bool:
+    """True only where historical earnings dates actually exist in cache."""
+    from dipbuyer.data.fundamentals import load_earnings_csv
+    from dipbuyer.pairs import pair_names
+
+    records = load_earnings_csv(args.data_dir / "earnings.csv")
+    names = set(pair_names(pairs))
+    covered = {r.ticker for r in records
+               if r.ticker in names and start <= r.earnings_date <= end}
+    # Filtered label only with broad coverage of the names actually run
+    # (full set: 53/54; a one-pair subset needs both legs covered).
+    return bool(names) and len(covered) / len(names) >= 0.8
+
+
+def cmd_quality_screen(args: argparse.Namespace) -> int:
+    from dipbuyer.producer_screen import load_candidates, run_screen, screen_config_hash
+
+    candidates = load_candidates(args.config_dir / "quality-producers.csv")
+    fundamentals, _ = _cached_phase2_providers(args.data_dir)
+    as_of = date.fromisoformat(args.date) if args.date else date.today()
+    frame = run_screen(candidates, fundamentals, as_of=as_of,
+                       lag_days=args.lag_days)
+    counts = frame["verdict"].value_counts().to_dict() if len(frame) else {}
+    print(f"Quality-producer screen as of {as_of}: {counts} "
+          f"(pass >=65, watch 50-64, fail <50, unknown = data missing)")
+    print(frame[["ticker", "group", "score", "verdict"]].to_string(index=False))
+    if not args.no_save:
+        storage = Storage(args.data_dir / "dipbuyer.db")
+        model = _cost_model(args)
+        snap_id = storage.save_screen_snapshot(
+            frame, as_of=str(as_of),
+            config_hash=screen_config_hash(candidates),
+            cost_model_version=model.version,
+            cost_model_hash=model.config_hash())
+        print(f"Saved immutable screen snapshot {snap_id}")
+    print("Pass = eligible for pair matching, not a buy. Research/paper only.")
+    return 0
+
+
+def _watchlist_entries(args):
+    from dipbuyer.pairs import load_pairs, load_pairs_config
+    from dipbuyer.watchlist import load_watchlist, seed_watchlist
+
+    path = args.config_dir / "watchlist.csv"
+    entries = load_watchlist(path)
+    if not entries:  # seed from the 30 pre-registered pairs
+        config = load_pairs_config(args.config_dir / "value-pairs.yaml")
+        entries = seed_watchlist(path, load_pairs(args.config_dir / config.pairs_file))
+    return entries
+
+
+def cmd_watchlist_list(args: argparse.Namespace) -> int:
+    from dipbuyer.watchlist import load_candidate_pool
+
+    entries = _watchlist_entries(args)
+    if args.status == "explore":
+        entries = load_candidate_pool(args.config_dir)
+    elif args.status == "tracked":
+        entries = [e for e in entries if e.status == "tracked"]
+    print(f"Master watchlist ({args.status}): {len(entries)} matched pairs "
+          f"({args.config_dir / 'watchlist.csv'})")
+    for e in entries:
+        extra = f" exploratory until {e.exploratory_until}" if e.exploratory_until else ""
+        print(f"  {e.pair_id:<14} {e.group:<24} {e.status:<8} {e.source}{extra}")
+    return 0
+
+
+def cmd_watchlist_promote(args: argparse.Namespace) -> int:
+    from dipbuyer.watchlist import promote
+
+    _watchlist_entries(args)
+    entry = promote(args.config_dir / "watchlist.csv", args.pair)
+    print(f"Tracking on main page: {entry.pair_id} ({entry.group})")
+    return 0
+
+
+def cmd_watchlist_demote(args: argparse.Namespace) -> int:
+    from dipbuyer.watchlist import demote
+
+    _watchlist_entries(args)
+    entry = demote(args.config_dir / "watchlist.csv", args.pair)
+    print(f"Moved back to Explore pool: {entry.pair_id} ({entry.group})")
+    return 0
+
+
+def cmd_watchlist_add(args: argparse.Namespace) -> int:
+    from dipbuyer.watchlist import add_to_watchlist
+
+    _watchlist_entries(args)  # ensure seeded first
+    entry, added = add_to_watchlist(
+        args.config_dir / "watchlist.csv", group=args.group,
+        ticker_a=args.ticker_a, ticker_b=args.ticker_b,
+        source=args.source, exploratory_until=args.exploratory_until or "")
+    print(f"{'Added' if added else 'Already watching'}: {entry.pair_id} "
+          f"({entry.group}, {entry.source})")
+    return 0
+
+
+def cmd_ticket(args: argparse.Namespace) -> int:
+    """Trade ticket: volume, purchase cost, break-even, scenarios."""
+    from dipbuyer.pairs import build_panels, load_pairs_config, spread_series, zscore_series
+    from dipbuyer.sizing import TicketInputs, convergence_move, make_ticket, sensitivity
+
+    a, b = args.pair.split("/")
+    prices = PriceCache(args.data_dir / "cache").load([a, b])
+    if len(prices) == 0 and args.price is None:
+        raise SystemExit(
+            "No cached prices for this pair. Run dipbuyer watchlist scan "
+            "once to download, or pass --price.")
+    config = load_pairs_config(args.config_dir / "value-pairs.yaml")
+    model = _cost_model(args).current()
+    z_now, spread_std, last = 0.0, 0.0, {}
+    if len(prices):
+        from dipbuyer.pairs import PairDef
+
+        panels = build_panels(prices)
+        pair = PairDef(group="", ticker_a=a, ticker_b=b)
+        spread = spread_series(panels, pair)
+        z = zscore_series(spread, config.z_window_days)
+        z_now = float(z.iloc[-1]) if len(z.dropna()) else 0.0
+        spread_std = float(spread.tail(config.z_window_days).std())
+        for ticker in (a, b):
+            if panels.has(ticker):
+                last[ticker] = float(panels.close[ticker].dropna().iloc[-1])
+    laggard, leader = (b, a) if z_now > 0 else (a, b)
+    conv = convergence_move(z_now, config.z_exit, spread_std)
+    for ticker, side, weight in [(laggard, "buy", args.weight),
+                                 (leader, "sell", args.weight / 2)]:
+        price = args.price if ticker == laggard and args.price else last.get(ticker)
+        if not price:
+            continue
+        inp = TicketInputs(
+            price=price, capital=args.capital, weight=weight,
+            shares_override=args.shares if side == "buy" else None,
+            side=side,
+            spread_slippage_bps=model.spread_slippage_bps_per_leg_side,
+            commission_per_trade=model.commission_per_trade,
+            commission_per_share=model.commission_per_share,
+            commission_bps=model.commission_bps,
+            fx_bps=model.fx_bps if ticker.endswith(".TO") else 0.0,
+            borrow_bps_per_year=model.borrow_bps_per_year,
+            hold_days=args.hold_days, cost_multiplier=args.cost_mult)
+        ticket = make_ticket(inp, ticker=ticker, convergence_move=conv)
+        label = "Long-only" if side == "buy" else "Neutral short leg (shelved)"
+        print(f"{label}: {ticket.headline}")
+        for move in (0.01, 0.02, 0.05):
+            s = ticket.scenario(move)
+            print(f"  +{move*100:.0f}% move: gross ${s['gross']:+,.0f} "
+                  f"net ${s['net']:+,.0f}")
+        print(f"  Flat/time-stop: ${-ticket.round_trip_cost:+,.0f} (costs only)")
+        for row in sensitivity(inp, ticker=ticker, move=conv or 0.02):
+            print(f"  {row['scenario']:<12} net ${row['net_at_move']:+,.0f} "
+                  f"(cost {row['cost_pct']:.2f}% of position, "
+                  f"{row['worse_than_current']:+,.0f} vs current)")
+    print("Paper/research. Prices are last close; fills would be next open.")
+    return 0
+
+
+def cmd_watchlist_scan(args: argparse.Namespace) -> int:
+    """Check ALL watched pairs; flag buy-laggard/sell-leader opportunities."""
+    from dipbuyer.pairs import load_pairs_config, pairs_scan
+    from dipbuyer.watchlist import SHELVED_NOTE, classify_watchlist
+
+    entries = [e for e in _watchlist_entries(args) if e.status == "tracked"]
+    pairs = [e.to_pair_def() for e in entries]
+    config = load_pairs_config(args.config_dir / "value-pairs.yaml")
+    end = date.fromisoformat(args.date) if args.date else date.today()
+    prices = _load_pair_prices(args, pairs, end - timedelta(days=800), end)
+    fundamentals, earnings = _cached_phase2_providers(args.data_dir)
+    frame = classify_watchlist(pairs_scan(
+        prices, pairs, config, as_of=end,
+        fundamentals_provider=fundamentals, earnings_provider=earnings,
+        earnings_known=_earnings_known(args, pairs, end - timedelta(days=800), end)),
+        entries)
+    opps = frame[frame["plain_status"] == "OPPORTUNITY"]
+    print(f"{len(opps)} buy/sell opportunities across your {len(frame)} "
+          f"watched pairs (as of {end}).")
+    for _, row in frame.iterrows():
+        print(f"  {row['plain_status']:<32} {row['pair']:<12} {row['group']}")
+        print(f"      {row['action']} — {row['why']}")
+    print(SHELVED_NOTE)
+    return 0
+
+
+def cmd_discover(args: argparse.Namespace) -> int:
+    """Exploratory scan for NEW matched pairs (Explore page engine)."""
+    from dipbuyer.pair_discovery import (
+        append_discovery_log,
+        discover_pairs,
+        format_report,
+        load_discovery_config,
+        load_discovery_universe,
+        load_preregistered_pairs,
+        make_demo_discovery_data,
+    )
+
+    config = load_discovery_config(args.config_dir / "pair-discovery.yaml")
+    if args.demo:
+        prices, universe, preregistered = make_demo_discovery_data()
+    else:
+        universe = load_discovery_universe(args.config_dir / "discovery-universe.csv")
+        preregistered = load_preregistered_pairs(
+            args.config_dir / "preregistered-pairs.csv")
+        # Already-watched pairs are not "new" either.
+        preregistered |= {e.key for e in _watchlist_entries(args)}
+        verdicts = {"pass", "watch"} if args.include_watch else {"pass"}
+        tickers = sorted(universe.loc[universe["verdict"].isin(verdicts), "ticker"])
+        end = date.fromisoformat(args.as_of) if args.as_of else date.today()
+        if args.offline:
+            prices = PriceCache(args.data_dir / "cache").load(tickers)
+            if prices.empty:
+                raise SystemExit(
+                    "No cached prices for discovery names and --offline given. "
+                    "Run without --offline once to download, or use --demo.")
+        else:
+            prices = _provider(args.data_dir).get_prices(
+                tickers, end - timedelta(days=550), end)
+    report = discover_pairs(
+        prices, universe, preregistered, config,
+        as_of=date.fromisoformat(args.as_of) if args.as_of else None,
+        include_watch=args.include_watch, top=args.top, demo=args.demo)
+    print(format_report(report))
+    if not args.no_save:
+        out_dir = args.data_dir / "pair_discovery"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = report["formation_end"]
+        (out_dir / f"{stamp}.json").write_text(
+            json.dumps(report, indent=2, default=str))
+        if report["candidates"]:
+            pd.DataFrame(report["candidates"]).to_csv(
+                out_dir / f"{stamp}.csv", index=False)
+        entry = append_discovery_log(args.data_dir / "trial_ledger.jsonl", report)
+        print(f"\nLogged scan ({entry['combinations_tested']} combinations "
+              f"tested) to trial ledger; artifacts in {out_dir}/")
+        print("Add one: dipbuyer watchlist add --group <group> <A> <B> "
+              "--source discovery")
+    return 0
+
+
+def cmd_pairs_scan(args: argparse.Namespace) -> int:
+    from dipbuyer.pairs import pairs_scan
+
+    config, pairs = _pairs_setup(args)
+    end = date.fromisoformat(args.date) if args.date else date.today()
+    start = end - timedelta(days=800)
+    prices = _load_pair_prices(args, pairs, start, end)
+    fundamentals, earnings = _cached_phase2_providers(args.data_dir)
+    frame = pairs_scan(
+        prices, pairs, config, as_of=end,
+        fundamentals_provider=fundamentals, earnings_provider=earnings,
+        earnings_known=_earnings_known(args, pairs, start, end))
+    print(f"Pairs scan as of {end} ({len(pairs)} pre-registered pairs; "
+          f"config {config.config_hash()})")
+    for _, row in frame.iterrows():
+        flag = "SIGNAL" if row["signal"] else "      "
+        print(f"  {flag} {row['pair']:<12} z={row['z']:+.2f} "
+              f"{'qualified' if row['qualified'] else row['qualification']}"
+              f" {row['status']}")
+        if row["signal"]:
+            print(f"         {row['explanation']}")
+    if not args.no_save:
+        storage = Storage(args.data_dir / "dipbuyer.db")
+        model = _cost_model(args)
+        frame = frame.assign(cost_model_version=model.version,
+                             cost_model_hash=model.config_hash())
+        snap_id = storage.save_pair_snapshot(
+            frame, as_of=str(end), config_hash=config.config_hash(),
+            cost_model_version=model.version,
+            cost_model_hash=model.config_hash())
+        print(f"Saved immutable pair snapshot {snap_id}")
+    print("Research/paper only — not financial advice.")
+    return 0
+
+
+def _pairs_compare(args, arms):
+    from dipbuyer.pairs import run_pairs_compare
+
+    config, pairs = _pairs_setup(args)
+    start = date.fromisoformat(args.start)
+    end = date.fromisoformat(args.end)
+    prices = _load_pair_prices(
+        args, pairs, start - timedelta(days=800), end)
+    fundamentals, earnings = _cached_phase2_providers(args.data_dir)
+    dip_config = None
+    if "A1" in arms:
+        dip_config = get_variant(args.config_dir / "variants.yaml", "C")
+    result = run_pairs_compare(
+        prices, pairs, config, arms=tuple(arms), start=start, end=end,
+        fundamentals_provider=fundamentals, earnings_provider=earnings,
+        earnings_known=_earnings_known(args, pairs, start, end),
+        dip_config=dip_config, cost_model=_cost_model(args))
+    return config, result
+
+
+def _print_pairs_result(result) -> None:
+    print(f"Mean Reversion Buyer pairs {result.start_date.date()}.."
+          f"{result.end_date.date()} ({result.earnings_label}; config "
+          f"{result.config.config_hash()}; benchmark {result.benchmark_label}; "
+          f"costs v{result.cost_model_version} ({result.cost_model_hash}))")
+    for label, metrics in result.benchmark_metrics.items():
+        print(f"[{label} buy & hold] CAGR {_fmt_pct(metrics.get('cagr'))}  "
+              f"total {_fmt_pct(metrics.get('total_return'))}  "
+              f"Sharpe {metrics.get('sharpe', float('nan')):.2f}  "
+              f"maxDD {_fmt_pct(metrics.get('max_drawdown'))}")
+    for warning in result.warnings:
+        print(warning)
+    for arm, arm_result in result.arms.items():
+        m = arm_result.metrics
+        print(f"\n[{arm}] trades {m.get('num_trades', 0):.0f}  "
+              f"expectancy {_fmt_pct(m.get('expectancy_per_trade'))}  "
+              f"win {_fmt_pct(m.get('win_rate'))}  CAGR {_fmt_pct(m.get('cagr'))}  "
+              f"Sharpe {m.get('sharpe', float('nan')):.2f}  "
+              f"maxDD {_fmt_pct(m.get('max_drawdown'))}  "
+              f"gross {_fmt_pct(m.get('avg_gross_exposure'))}  "
+              f"net {_fmt_pct(m.get('avg_net_exposure'))}  "
+              f"excessCAGRvsSP500 {_fmt_pct(m.get('excess_cagr'))}  "
+              f"alpha {_fmt_pct(m.get('alpha_annualized'))}  "
+              f"beta {m.get('beta', float('nan')):.2f}  "
+              f"IR {m.get('information_ratio', float('nan')):.2f}  "
+              f"relDD {_fmt_pct(m.get('relative_max_drawdown'))}  "
+              f"costs ${m.get('total_costs', float('nan')):,.0f}")
+    if len(result.cost_drag):
+        print("\nCost drag by arm:")
+        print(result.cost_drag.round(4).to_string(index=False))
+    if len(result.cost_sensitivity):
+        print("\nCost sensitivity (current vs stress):")
+        print(result.cost_sensitivity.round(4).to_string(index=False))
+    if len(result.comparisons):
+        print("\nPrimary comparisons (cluster bootstrap by entry date):")
+        print(result.comparisons.round(4).to_string(index=False))
+    print(f"\nVerdict: {result.verdict.get('verdict', '')}")
+    for check in result.verdict.get("checks", []):
+        print(f"  - {check}")
+
+
+def cmd_pairs_backtest(args: argparse.Namespace) -> int:
+    """Local subset: one arm (optionally one pair) of the full workflow."""
+    _, result = _pairs_compare(args, [args.arm])
+    _print_pairs_result(result)
+    return 0
+
+
+def cmd_pairs_compare(args: argparse.Namespace) -> int:
+    """Full pre-registered workflow; writes CSVs + HTML report."""
+    from dipbuyer.report import pairs_report_html
+
+    config, result = _pairs_compare(args, list(args.arms))
+    _print_pairs_result(result)
+    if not args.no_save:
+        stamp = result.end_date.date().isoformat()
+        out_dir = args.data_dir / "reports" / f"pairs-{stamp}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        result.events.to_csv(out_dir / "events.csv", index=False)
+        result.windows.to_csv(out_dir / "windows.csv", index=False)
+        result.qualification.to_csv(out_dir / "qualification.csv", index=False)
+        result.comparisons.to_csv(out_dir / "comparisons.csv", index=False)
+        result.regimes.to_csv(out_dir / "regimes.csv", index=False)
+        result.attribution_pair.to_csv(out_dir / "attribution_pair.csv", index=False)
+        result.attribution_group.to_csv(out_dir / "attribution_group.csv", index=False)
+        result.calibration.to_csv(out_dir / "calibration.csv", index=False)
+        result.cost_drag.to_csv(out_dir / "cost_drag.csv", index=False)
+        result.cost_sensitivity.to_csv(
+            out_dir / "cost_sensitivity.csv", index=False)
+        result.benchmark_equity.to_csv(
+            out_dir / "benchmark_sp500.csv", index=False)
+        for arm, arm_result in result.arms.items():
+            arm_result.trades.to_csv(out_dir / f"trades_{arm}.csv", index=False)
+            arm_result.equity.to_csv(out_dir / f"equity_{arm}.csv", index=False)
+        (out_dir / "report.html").write_text(
+            pairs_report_html(result), encoding="utf-8")
+        storage = Storage(args.data_dir / "dipbuyer.db")
+        run_id = storage.save_pairs_run(
+            {"arms": {a: r.metrics for a, r in result.arms.items()},
+             "verdict": result.verdict,
+             "earnings_label": result.earnings_label,
+             "benchmark_label": result.benchmark_label,
+             "benchmark_metrics": result.benchmark_metrics,
+             "cost_model": result.cost_model,
+             "cost_drag": result.cost_drag.to_dict("records"),
+             "cost_sensitivity": result.cost_sensitivity.to_dict("records")},
+            config_hash=config.config_hash(),
+            verdict=str(result.verdict.get("verdict", "")),
+            cost_model_version=result.cost_model_version,
+            cost_model_hash=result.cost_model_hash,
+            cost_model=result.cost_model,
+            benchmark_label=result.benchmark_label)
+        print(f"\nSaved pairs run {run_id}; report: {out_dir / 'report.html'}")
+    return 0
+
+
+def cmd_costs(args: argparse.Namespace) -> int:
+    """View or update config/costs.yaml (persisted edits only here)."""
+    path = getattr(args, "costs_file", None) or (args.config_dir / "costs.yaml")
+    if args.set:
+        changes = {}
+        for item in args.set:
+            if "=" not in item:
+                raise SystemExit(f"--set needs field=value, got {item!r}")
+            key, value = item.split("=", 1)
+            if key not in COST_FIELDS:
+                raise SystemExit(
+                    f"Unknown cost field {key!r}. Fields: {', '.join(COST_FIELDS)}")
+            changes[key] = float(value)
+        effective = (date.fromisoformat(args.effective_from)
+                     if args.effective_from else date.today())
+        model = update_cost_model(
+            path, changes, effective_from=effective,
+            version=args.version, label=args.label)
+        print(f"Updated {path}: costs v{model.version} ({model.config_hash()})")
+    else:
+        model = load_cost_model(path)
+        print(f"Mean Reversion Buyer costs: v{model.version} "
+              f"({model.config_hash()}) from {path}")
+    for entry in model.schedule:
+        print(f"  from {entry.effective_from} [{entry.label}]: "
+              f"spread/slippage {entry.spread_slippage_bps_per_leg_side:g} bps/leg/side, "
+              f"borrow {entry.borrow_bps_per_year:g} bps/yr, "
+              f"commission ${entry.commission_per_trade:g}/trade + "
+              f"${entry.commission_per_share:g}/share + "
+              f"{entry.commission_bps:g} bps, FX {entry.fx_bps:g} bps")
+    print("Edit config/costs.yaml or use: dipbuyer costs "
+          "--set spread_slippage_bps_per_leg_side=7 --effective-from YYYY-MM-DD")
     return 0
 
 
@@ -318,7 +824,7 @@ def cmd_signals_record_scan(args: argparse.Namespace) -> int:
     config = get_variant(args.config_dir / "variants.yaml", args.variant)
     end = date.fromisoformat(args.date) if args.date else date.today()
     start = end - timedelta(days=WARMUP_DAYS)
-    prices, benchmark = _load_prices(
+    prices, benchmark, _secondary = _load_prices(
         universe, start, end, data_dir=args.data_dir, offline=args.offline
     )
     indicators = compute_indicator_frame(prices, benchmark, config.rsi_period)
@@ -374,7 +880,7 @@ def cmd_signals_record_backtest(args: argparse.Namespace) -> int:
     config = get_variant(args.config_dir / "variants.yaml", args.variant)
     start = date.fromisoformat(args.start) - timedelta(days=WARMUP_DAYS)
     end = date.fromisoformat(args.end)
-    prices, benchmark = _load_prices(
+    prices, benchmark, _secondary = _load_prices(
         universe, start, end, data_dir=args.data_dir, offline=args.offline
     )
     result = _run_one_backtest(args, universe, config, prices, benchmark)
@@ -570,7 +1076,7 @@ def cmd_skeptic(args: argparse.Namespace) -> int:
             start = date.fromisoformat(args.start)
             end = date.fromisoformat(args.end)
             load_start = start - timedelta(days=WARMUP_DAYS)
-            prices, benchmark = _load_prices(
+            prices, benchmark, _secondary = _load_prices(
                 universe, load_start, end,
                 data_dir=args.data_dir, offline=args.offline,
             )
@@ -638,11 +1144,13 @@ def cmd_skeptic(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dipbuyer",
-        description="Mean Reversion Buyer — mean-reversion dip scanner + backtester "
-                    "(research/paper only).",
+        description="Mean Reversion Buyer — matched-pair watchlist, dip scanner, "
+                    "backtester (research/paper only).",
     )
     parser.add_argument("--config-dir", type=Path, default=default_config_dir())
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--costs-file", type=Path, default=None,
+                        help="Cost model YAML (default: config/costs.yaml)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("download-data", help="Download + cache prices for a universe")
@@ -676,6 +1184,101 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--offline", action="store_true", help="Use cache only")
         p.add_argument("--no-save", action="store_true", help="Do not save run(s)")
         p.set_defaults(func=cmd_backtest if name == "backtest" else cmd_compare)
+
+    p = sub.add_parser("costs", help="View/update trade-cost assumptions")
+    p.add_argument("--set", action="append", default=[],
+                   help="field=value, repeatable; writes config/costs.yaml")
+    p.add_argument("--effective-from", default=None,
+                   help="YYYY-MM-DD for a --set schedule entry")
+    p.add_argument("--version", default=None, help="New cost-model version")
+    p.add_argument("--label", default="updated costs")
+    p.set_defaults(func=cmd_costs)
+
+    p = sub.add_parser("quality-screen",
+                       help="Score quality-producer candidates (Phase 3)")
+    p.add_argument("--date", default=None, help="YYYY-MM-DD (default: today)")
+    p.add_argument("--lag-days", type=int, default=0,
+                   help="Only use fundamentals visible this many days earlier")
+    p.add_argument("--no-save", action="store_true")
+    p.set_defaults(func=cmd_quality_screen)
+
+    p = sub.add_parser("pairs-scan", help="Today's pair signals (Phase 3)")
+    p.add_argument("--pair", default=None, help="Single pair subset, e.g. KO/PEP")
+    p.add_argument("--date", default=None)
+    p.add_argument("--offline", action="store_true", help="Use cache only")
+    p.add_argument("--no-save", action="store_true")
+    p.set_defaults(func=cmd_pairs_scan)
+
+    for name, help_text in [
+        ("pairs-backtest", "One pairs arm (local subset)"),
+        ("pairs-compare", "Full pre-registered pairs workflow + report"),
+    ]:
+        p = sub.add_parser(name, help=help_text)
+        if name == "pairs-backtest":
+            p.add_argument("--arm", default="P-LO2",
+                           choices=["A0", "A1", "P-LO1", "P-LO2", "P-MN1", "P-MN2"])
+            p.add_argument("--pair", default=None,
+                           help="Single pair subset, e.g. KO/PEP")
+        else:
+            p.add_argument("--arms", nargs="+",
+                           default=["A0", "A1", "P-LO1", "P-LO2", "P-MN1", "P-MN2"])
+        p.add_argument("--start", default="2010-01-01")
+        p.add_argument("--end", default=str(date.today()))
+        p.add_argument("--offline", action="store_true", help="Use cache only")
+        p.add_argument("--no-save", action="store_true")
+        p.set_defaults(func=cmd_pairs_backtest if name == "pairs-backtest"
+                       else cmd_pairs_compare)
+
+
+    p = sub.add_parser("ticket", help="Trade ticket: volume + purchase cost + break-even")
+    p.add_argument("pair", help="e.g. KO/PEP")
+    p.add_argument("--capital", type=float, default=100000)
+    p.add_argument("--weight", type=float, default=0.10)
+    p.add_argument("--shares", type=float, default=None)
+    p.add_argument("--price", type=float, default=None)
+    p.add_argument("--cost-mult", type=float, default=1.0)
+    p.add_argument("--hold-days", type=int, default=10)
+    p.set_defaults(func=cmd_ticket)
+
+    watchlist = sub.add_parser(
+        "watchlist", help="Master watchlist of matched pairs (main page)")
+    watch_sub = watchlist.add_subparsers(dest="watchlist_command", required=True)
+    p = watch_sub.add_parser("scan", help="Check ALL watched pairs for opportunities")
+    p.add_argument("--date", default=None)
+    p.add_argument("--offline", action="store_true", help="Use cache only")
+    p.set_defaults(func=cmd_watchlist_scan)
+    p = watch_sub.add_parser("list", help="List watched pairs")
+    p.add_argument("--status", default="tracked",
+                   choices=["tracked", "explore", "all"])
+    p.set_defaults(func=cmd_watchlist_list)
+    for name, func, help_text in [
+        ("promote", cmd_watchlist_promote, "Track a candidate on the main page"),
+        ("demote", cmd_watchlist_demote, "Move a tracked pair back to Explore"),
+    ]:
+        p = watch_sub.add_parser(name, help=help_text)
+        p.add_argument("pair", help="e.g. KO/PEP")
+        p.set_defaults(func=func)
+    p = watch_sub.add_parser("add", help="Add a pair to the watchlist")
+    p.add_argument("ticker_a")
+    p.add_argument("ticker_b")
+    p.add_argument("--group", required=True)
+    p.add_argument("--source", default="manual",
+                   choices=["manual", "discovery", "preregistered"])
+    p.add_argument("--exploratory-until", default=None)
+    p.set_defaults(func=cmd_watchlist_add)
+
+    p = sub.add_parser(
+        "discover", aliases=["pairs-discover"],
+        help="EXPLORATORY scan for new matched pairs to add to the watchlist")
+    p.add_argument("--demo", action="store_true", help="Synthetic labelled data, offline")
+    p.add_argument("--include-watch", action="store_true",
+                   help="Also consider quality-screen watch names (labelled)")
+    p.add_argument("--top", type=int, default=10)
+    p.add_argument("--as-of", default=None, help="YYYY-MM-DD formation end")
+    p.add_argument("--offline", action="store_true", help="Use price cache only")
+    p.add_argument("--no-save", action="store_true",
+                   help="Do not write artifacts or the trial-ledger entry")
+    p.set_defaults(func=cmd_discover)
 
     signals = sub.add_parser(
         "signals",
@@ -796,11 +1399,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        return int(args.func(args))
+        return int(args.func(args) or 0)
     except (FileNotFoundError, KeyError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

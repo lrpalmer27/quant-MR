@@ -1,0 +1,26 @@
+# Pair discovery gates/weights — FROZEN. Changing these after seeing scan
+# output makes the run exploratory-on-exploratory; every scan logs the
+# config hash so changes are visible in data/trial_ledger.jsonl.
+# Gates match Phase 3 pair qualification where applicable.
+pair_discovery:
+  formation_days: 252
+  min_obs: 200
+  min_correlation: 0.4
+  half_life_min_days: 5
+  half_life_max_days: 60
+  beta_min: 0.5
+  beta_max: 2.0
+  variance_ratio_max: 1.1
+  min_price: 5
+  min_adv_dollars: 5000000
+  adv_window_days: 60
+  placebo_shuffles: 20
+  placebo_max_combos: 200
+  seed: 20261223
+  weights:
+    correlation: 0.30
+    half_life: 0.20
+    stationarity: 0.20
+    beta: 0.10
+    liquidity: 0.10
+    stability: 0.10

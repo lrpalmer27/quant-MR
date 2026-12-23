@@ -55,7 +55,7 @@ SCHEMA_VERSION = 2
 # compare default A-H, plus GH = quality + earnings guardrails).
 DEFAULT_COMPARE_VARIANTS = ["A", "B", "C", "D", "E", "F", "G", "H", "GH"]
 
-ALL_SECTIONS = ("today", "backtest", "compare")
+ALL_SECTIONS = ("watchlist", "today", "backtest", "compare")
 
 MAX_TABLE_CANDIDATES = 100
 MAX_CHART_POINTS = 520
@@ -192,6 +192,7 @@ class _Inputs:
     constituents_as_of: str
     source_note: str
     warnings: list[str]
+    data_dir: Path = Path("data")
 
 
 def _real_inputs(
@@ -253,6 +254,7 @@ def _real_inputs(
             "viewer; costs modeled, taxes not."
         ),
         warnings=warnings,
+        data_dir=data_dir,
     )
 
 
@@ -293,6 +295,65 @@ def _demo_inputs(config_dir: Path) -> _Inputs:
 # ---------------------------------------------------------------------------
 # Section builders — each is one local page, frozen
 # ---------------------------------------------------------------------------
+
+
+def _watchlist_section(inputs: _Inputs, config_dir: Path) -> dict[str, Any]:
+    """Freeze the Watchlist main page: all watched pairs checked.
+
+    Same engine + opportunity definition as local app/CLI: qualified +
+    fresh cross |z| >= 2 -> buy laggard / sell leader.
+    """
+    from dipbuyer.pairs import load_pairs, load_pairs_config, pair_names, pairs_scan
+    from dipbuyer.watchlist import SHELVED_NOTE, WatchlistEntry, classify_watchlist, load_watchlist
+
+    try:
+        config = load_pairs_config(config_dir / "value-pairs.yaml")
+    except FileNotFoundError:
+        from dipbuyer.watchlist import SHELVED_NOTE
+
+        return {"pairs": [], "opportunity_count": 0, "watched_count": 0,
+                "note": "Pairs config not found; watchlist not checked.",
+                "shelved_note": SHELVED_NOTE}
+    if inputs.mode == "demo":
+        from dipbuyer.pairs import make_demo_pair_data
+
+        prices, pairs, fundamentals = make_demo_pair_data()
+        entries = [WatchlistEntry(p.group, p.ticker_a, p.ticker_b)
+                   for p in pairs]
+        earnings = None
+    else:
+        from dipbuyer.data.cache import PriceCache
+
+        entries = [e for e in load_watchlist(config_dir / "watchlist.csv")
+                   if e.status == "tracked"]
+        if not entries:
+            entries = [WatchlistEntry(p.group, p.ticker_a, p.ticker_b,
+                                      source="preregistered")
+                       for p in load_pairs(config_dir / config.pairs_file)]
+        pairs = [e.to_pair_def() for e in entries]
+        prices = PriceCache(inputs.data_dir / "cache").load(
+            [*pair_names(pairs), "SPY", "XLP"])
+        fundamentals = inputs.fundamentals_provider
+        earnings = inputs.earnings_provider
+    if len(prices) == 0:
+        return {"pairs": [], "opportunity_count": 0,
+                "watched_count": len(entries),
+                "note": "No pair prices cached; run dipbuyer watchlist scan.",
+                "shelved_note": SHELVED_NOTE}
+    scan = classify_watchlist(
+        pairs_scan(prices, pairs, config,
+                   fundamentals_provider=fundamentals,
+                   earnings_provider=earnings, earnings_known=False),
+        entries)
+    return {
+        "pairs": _records(scan, ["pair", "group", "plain_status", "action",
+                                 "why", "z", "last_checked", "source"]),
+        "opportunity_count": int(
+            (scan["plain_status"] == "OPPORTUNITY").sum()),
+        "watched_count": int(len(scan)),
+        "note": "",
+        "shelved_note": SHELVED_NOTE,
+    }
 
 
 def _today_section(
@@ -590,8 +651,15 @@ def _build_snapshot(
         "top_ticker": None,
         "top_score": None,
     }
-    today = backtest = compare = None
+    watchlist = today = backtest = compare = None
     backtest_window: tuple[str, str] | None = None
+
+    if "watchlist" in sections:
+        watchlist = _watchlist_section(inputs, config_dir)
+        summary["opportunity_count"] = watchlist["opportunity_count"]
+        summary["watched_count"] = watchlist["watched_count"]
+        if watchlist["note"]:
+            warnings.append(watchlist["note"])
 
     if "today" in sections:
         today, today_summary = _today_section(inputs, config, data_as_of)
@@ -658,7 +726,7 @@ def _build_snapshot(
     full = sections == ALL_SECTIONS
     if not full:
         warnings.append(
-            "Partial snapshot: only the "
+            "Partial local subset: only the "
             + ", ".join(sections)
             + " section(s) were run (local subset). The published page "
             "is the full workflow; do not read this as the complete study."
@@ -674,6 +742,7 @@ def _build_snapshot(
         "data_as_of": data_as_of.isoformat(),
         "universe": inputs.universe_name,
         "benchmark": inputs.benchmark_ticker,
+        "benchmark_label": "S&P 500 total return (SPY adjusted-close proxy)",
         "variant": config.name,
         "variant_description": config.description,
         "config_hash": config.config_hash(),
@@ -688,6 +757,7 @@ def _build_snapshot(
         "schema_version": SCHEMA_VERSION,
         "provenance": provenance,
         "summary": summary,
+        "watchlist": watchlist,
         "today": today,
         "backtest": backtest,
         "compare": compare,
@@ -980,6 +1050,25 @@ def _candidate_card(candidate: dict[str, Any], embed: _FigureEmbedder) -> str:
   {flags_html}
   {components}
 </article>"""
+
+
+def _watchlist_html(section: dict[str, Any]) -> str:
+    rows = section.get("pairs") or []
+    table = _generic_table(rows, [
+        ("pair", "Pair", "text"), ("group", "Group", "text"),
+        ("plain_status", "Status", "text"), ("action", "Action", "text"),
+        ("why", "Why", "text"), ("z", "Stretch (σ)", "num"),
+        ("last_checked", "Checked", "text"),
+    ]) if rows else f"<p>{_esc(section.get('note'))}</p>"
+    return f"""
+<h2 id="watchlist">Watchlist — matched pairs checked today</h2>
+<p><strong>{_esc(section.get('opportunity_count'))} buy/sell
+opportunities</strong> across {_esc(section.get('watched_count'))}
+watched pairs. Opportunity = qualified pair, fresh cross past ±2σ:
+buy the laggard, sell the leader.</p>
+{table}
+<p class="muted small">{_esc(section.get('shelved_note'))}</p>
+"""
 
 
 def _today_html(today: dict[str, Any], embed: _FigureEmbedder) -> str:
@@ -1354,19 +1443,15 @@ def render_html(snapshot: dict[str, Any]) -> str:
         from dipbuyer.demo import DEMO_LABEL
 
         demo_banner = f"<strong>{_esc(DEMO_LABEL)}.</strong><br>"
-    partial_banner = (
-        ""
-        if prov.get("full_workflow")
-        else "<strong>Partial snapshot</strong> (local subset: "
-             + _esc(", ".join(sections))
-             + "). The published page runs the full workflow.<br>"
-    )
-    warnings_html = ""
-    if prov.get("warnings"):
-        items = "".join(f"<li>{_esc(w)}</li>" for w in prov["warnings"])
-        warnings_html = f"<ul>{items}</ul>"
 
     verdict_parts: list[str] = []
+    if "watchlist" in sections:
+        verdict_parts.append(
+            f"<strong>{_esc(summary.get('opportunity_count'))} buy/sell "
+            f"opportunities</strong> across "
+            f"{_esc(summary.get('watched_count'))} watched matched pairs "
+            "(qualified + fresh cross past 2σ; buy laggard / sell leader). "
+            "Performance benchmark: S&P 500 total return.")
     if "today" in sections:
         if summary.get("candidate_count"):
             verdict_parts.append(
@@ -1429,6 +1514,8 @@ def render_html(snapshot: dict[str, Any]) -> str:
     )
 
     nav_items = []
+    if "watchlist" in sections:
+        nav_items.append('<a href="#watchlist">Watchlist</a>')
     if "today" in sections:
         nav_items.append('<a href="#today">Today</a>')
     if "backtest" in sections:
@@ -1439,6 +1526,8 @@ def render_html(snapshot: dict[str, Any]) -> str:
 
     embed = _FigureEmbedder()
     body_sections = ""
+    if "watchlist" in sections and snapshot.get("watchlist"):
+        body_sections += _watchlist_html(snapshot["watchlist"])
     if "today" in sections and snapshot.get("today"):
         body_sections += _today_html(snapshot["today"], embed)
     if "backtest" in sections and snapshot.get("backtest"):
@@ -1461,7 +1550,6 @@ def render_html(snapshot: dict[str, Any]) -> str:
         ("Universe size", f"{prov.get('universe_size')} tickers"),
         ("Data as of", prov.get("data_as_of")),
         ("Universe", prov.get("universe")),
-        ("Benchmark", prov.get("benchmark")),
         ("Variant", f"{prov.get('variant')} — "
                     f"{prov.get('variant_description')}"),
         ("Config hash", prov.get("config_hash")),
@@ -1473,6 +1561,8 @@ def render_html(snapshot: dict[str, Any]) -> str:
          ", ".join(prov.get("compare_variants", [])) or "not run"),
         ("Snapshot schema", f"v{snapshot.get('schema_version')}"),
         ("Source", prov.get("source_note")),
+        ("Warnings", "; ".join(prov.get("warnings") or []) or "none"),
+        ("Benchmark", prov.get("benchmark_label") or prov.get("benchmark")),
     ]
     provenance_html = "<dl>" + "".join(
         f"<dt>{_esc(k)}</dt><dd>{_esc(v)}</dd>" for k, v in provenance_rows
@@ -1515,10 +1605,8 @@ results pages plus these definitions.</p>
 
 <details><summary>Provenance — exactly what this snapshot is</summary>
 {provenance_html}
-<p class="small muted">The machine-readable copy of everything on this
-page is <a href="snapshot.json">snapshot.json</a> (relative link, same
-folder). Publishing procedure and research notes live in docs/SITE.md in
-the repository.</p>
+<p class="small muted">Publishing procedure and research notes live in
+docs/SITE.md in the repository.</p>
 </details>
 
 <footer>

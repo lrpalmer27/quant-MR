@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dipbuyer"
-version = "0.3.0"
-description = "Local-first, deterministic mean-reversion stock scanner and backtester (research/paper only)"
+version = "0.4.0"
+description = "Mean Reversion Buyer: local-first deterministic mean-reversion scanner, pairs, and backtester (research/paper only)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

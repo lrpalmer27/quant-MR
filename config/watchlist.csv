@@ -1,0 +1,43 @@
+group,ticker_a,ticker_b,status,source,date_added,date_promoted,exploratory_until,note
+Beverages,KO,PEP,tracked,preregistered,2026-12-23,2026-12-23,,
+Beverages,KO,KDP,tracked,preregistered,2026-12-23,2026-12-23,,
+Household/personal,PG,CL,tracked,preregistered,2026-12-23,2026-12-23,,
+Household/personal,PG,KMB,tracked,preregistered,2026-12-23,2026-12-23,,
+Household/personal,CL,CHD,tracked,preregistered,2026-12-23,2026-12-23,,
+Packaged food,GIS,MDLZ,tracked,preregistered,2026-12-23,2026-12-23,,
+Snacks/confectionery,HSY,MDLZ,tracked,preregistered,2026-12-23,2026-12-23,,
+Tobacco/nicotine,MO,PM,tracked,preregistered,2026-12-23,2026-12-23,,
+Discount retail,WMT,COST,tracked,preregistered,2026-12-23,2026-12-23,,
+Discount retail,WMT,TGT,tracked,preregistered,2026-12-23,2026-12-23,,
+Dollar retail,DG,DLTR,tracked,preregistered,2026-12-23,2026-12-23,,
+Grocery,KR,ACI,tracked,preregistered,2026-12-23,2026-12-23,,
+Canadian grocery,L.TO,MRU.TO,tracked,preregistered,2026-12-23,2026-12-23,,
+Home improvement,HD,LOW,tracked,preregistered,2026-12-23,2026-12-23,,
+Auto parts retail,AZO,ORLY,tracked,preregistered,2026-12-23,2026-12-23,,
+Fast food franchisors,MCD,YUM,tracked,preregistered,2026-12-23,2026-12-23,,
+Fast food franchisors,DPZ,YUM,tracked,preregistered,2026-12-23,2026-12-23,,
+Waste,WM,RSG,tracked,preregistered,2026-12-23,2026-12-23,,
+Rails,UNP,CSX,tracked,preregistered,2026-12-23,2026-12-23,,
+Canadian rails,CP.TO,CNR.TO,tracked,preregistered,2026-12-23,2026-12-23,,
+Payments tolls,V,MA,tracked,preregistered,2026-12-23,2026-12-23,,
+Insurance brokers,MRSH,AON,tracked,preregistered,2026-12-23,2026-12-23,,
+P&C insurance,PGR,TRV,tracked,preregistered,2026-12-23,2026-12-23,,
+Pharma value,ABBV,PFE,tracked,preregistered,2026-12-23,2026-12-23,,
+Medtech,SYK,ZBH,tracked,preregistered,2026-12-23,2026-12-23,,
+Industrial distribution,FAST,GWW,tracked,preregistered,2026-12-23,2026-12-23,,
+Paint/coatings,SHW,PPG,tracked,preregistered,2026-12-23,2026-12-23,,
+Canadian banks,RY.TO,TD.TO,tracked,preregistered,2026-12-23,2026-12-23,,
+Pipelines,ENB.TO,TRP.TO,tracked,preregistered,2026-12-23,2026-12-23,,
+Utilities,FTS.TO,EMA.TO,tracked,preregistered,2026-12-23,2026-12-23,,
+Energy majors,XOM,CVX,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Two US integrated supermajors, same commodity exposure Break risk: Capex/M&A mix can trend ratio. Source: Risks 2023, Diversification Framework for Multiple Pairs Trading https://mdpi-res.com/d_attachment/risks/risks-11-00093/article_deploy/risks-11-00093.pdf?version=1684235559"
+Banks,GS,MS,tracked,published-research,2026-12-23,2026-12-23,,[watchlist] Bulge-bracket investment banks Break risk: Trading vs wealth mix re-rates one leg. Source: Risks 2023 (same paper) https://mdpi-res.com/d_attachment/risks/risks-11-00093/article_deploy/risks-11-00093.pdf?version=1684235559
+Ratings,SPGI,MCO,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Ratings duopoly plus indices/analytics Break risk: Segment mix / issuance timing. Source: Moody's profile, akta.pro https://akta.pro/company-profiles/0007xph/moody-s"
+Credit bureaus,EFX,TRU,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Tier-1 US credit bureaus Break risk: EFX Workforce Solutions has no TRU twin. Source: Equifax comps, Baseline https://baseline.a5labs.com/app/company/EFX.US/comps"
+Hotels,MAR,HLT,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Closest/largest direct rivals, asset-light franchising Break risk: Growth/multiple differential trends. Source: Hilton competitive analysis, KoalaGains https://koalagains.com/stocks/NYSE/HLT/competition"
+Logistics,UPS,FDX,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Virtual duopoly in parcel logistics Break risk: Union vs contractor model, FedEx restructuring. Source: This Trade Can't Miss, Motley Fool https://www.fool.com/investing/general/2010/06/10/this-trade-cant-miss.aspx?v=523201504"
+Defense,LMT,RTX,tracked,published-research,2026-12-23,2026-12-23,,[watchlist] Closest competitors in military defence Break risk: RTX half commercial aero. Source: Nova SBE pairs-trading work project 2024 https://run.unl.pt/bitstream/10362/175552/1/FALL24_55829_Individual_Submission.pdf
+Industrials,ETN,CMI,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Selected traded pair, specialised manufacturing Break risk: Electrical/data-centre vs engine cycle. Source: J. Business Economics and Management 2026 https://journals.vilniustech.lt/index.php/JBEM/article/download/25746/13398"
+Canadian banks,RY.TO,BMO.TO,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Top pair relationship in Big-Five correlation matrix Break risk: BMO US expansion wedge; overlaps RY/TD factor. Source: Macroaxis Canadian bank competition https://www.macroaxis.com/competition/BNS.TO,TD.TO,BMO.TO,RY.TO,NA.TO"
+Telecom,T,VZ,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Classic long/short telecom pair trade Break risk: Fibre pace, debt, dividend policy. Source: Pair Trades, InvestorPlace https://investorplace.com/2011/03/pair-trades-dell-hpq-vz-t-jnpr-csco/"
+Tobacco,MO,BTI,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Closest match, large tobacco/nicotine, similar yield Break risk: US-only vs global, ADR/FX noise. Source: Altria competitors, GNG Research https://www.gngresearch.com/stock/MO/competitors/"
+Exchanges,CME,ICE,tracked,published-research,2026-12-23,2026-12-23,,"[watchlist] Closest match: exchange + clearing + data Break risk: CME pure derivatives vs ICE listings/mortgage. Source: ICE competitors, GNG Research https://www.gngresearch.com/stock/ICE/competitors/"

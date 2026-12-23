@@ -16,13 +16,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from dipbuyer.config import StrategyConfig
+from dipbuyer.costs import CostModel, CostScheduleEntry, cost_drag_summary
 from dipbuyer.data.provider import normalize_prices
-from dipbuyer.metrics import compute_metrics, rank_ic
+from dipbuyer.metrics import BENCHMARK_LABEL, compute_metrics, rank_ic, relative_metrics
 from dipbuyer.portfolio import allocate_weights, regime_exposure
 from dipbuyer.scoring import ranked_candidates, select_candidates
 from dipbuyer.signals import compute_indicator_frame, snapshot_for_date
@@ -45,7 +47,9 @@ PIT_CONSTITUENTS_NOTE = (
 TRADE_COLUMNS = [
     "ticker", "sector", "entry_signal_date", "entry_date", "entry_price",
     "exit_signal_date", "exit_date", "exit_price", "shares", "weight",
-    "pnl", "return_pct", "hold_days", "exit_reason", "score", "rank",
+    "pnl", "gross_pnl", "costs_paid", "borrow_paid", "notional",
+    "cost_basis", "return_pct", "hold_days", "exit_reason", "score", "rank",
+    "cost_model_version", "cost_model_hash",
 ]
 
 
@@ -62,6 +66,8 @@ class _Position:
     score: float
     rank: int
     cost_basis: float  # shares * entry_price + commission paid
+    entry_costs: float = 0.0
+    notional: float = 0.0
 
 
 @dataclass
@@ -82,6 +88,12 @@ class BacktestResult:
     sector_exposure: pd.DataFrame = field(
         default_factory=lambda: pd.DataFrame(columns=["date", "sector", "weight"])
     )
+    benchmark_label: str = BENCHMARK_LABEL
+    secondary_benchmark_ticker: str = ""
+    cost_model_version: str = ""
+    cost_model_hash: str = ""
+    cost_model: dict[str, Any] = field(default_factory=dict)
+    cost_drag: dict[str, float] = field(default_factory=dict)
 
 
 def _benchmark_frame(
@@ -114,6 +126,10 @@ def run_backtest(
     split_date: date | None = None,
     fundamentals_provider=None,
     earnings_provider=None,
+    cost_model: CostModel | None = None,
+    regime_benchmark_prices: pd.DataFrame | None = None,
+    secondary_benchmark_ticker: str = "",
+    secondary_benchmark_prices: pd.DataFrame | None = None,
 ) -> BacktestResult:
     """Run one variant over one universe. Prices may include warm-up history.
 
@@ -135,6 +151,9 @@ def run_backtest(
 
     constituents = normalize_constituents(constituents)
 
+    # Beta/performance benchmark is always the S&P 500 (SPY total-return
+    # proxy).  A universe series (QQQ/XIC) may drive the regime dial and
+    # appear as secondary context, never as the headline.
     indicators = compute_indicator_frame(prices, benchmark_prices, config.rsi_period)
     all_dates = pd.DatetimeIndex(sorted(prices["date"].unique()))
     trade_dates = all_dates
@@ -147,10 +166,43 @@ def run_backtest(
 
     open_px = prices.pivot(index="date", columns="ticker", values="open")
     close_px = prices.pivot(index="date", columns="ticker", values="close")
-    bench_close_all, _ = _benchmark_frame(benchmark_prices, all_dates, config.initial_cash)
+    regime_prices = (
+        regime_benchmark_prices
+        if regime_benchmark_prices is not None and len(regime_benchmark_prices)
+        else benchmark_prices
+    )
+    bench_close_all, _ = _benchmark_frame(regime_prices, all_dates, config.initial_cash)
+    if cost_model is None:
+        # Back-compatible path: variant config carries the costs.
+        cost_model = CostModel(
+            version="variant-config",
+            schedule=(CostScheduleEntry(
+                effective_from=date(1900, 1, 1),
+                label=f"variant {config.name} config",
+                commission_bps=config.commission_bps,
+                spread_slippage_bps_per_leg_side=config.slippage_bps,
+                borrow_bps_per_year=0.0,
+            ),),
+            source="variant config",
+        )
+    currency_of = {}
+    if "currency" in constituents:
+        currency_of = dict(zip(
+            constituents["ticker"].astype(str),
+            constituents["currency"].astype(str), strict=False))
 
-    slip = config.slippage_bps / 10_000.0
-    commission_rate = config.commission_bps / 10_000.0
+    def fx_applies(ticker: str) -> bool:
+        return ticker.endswith(".TO") or currency_of.get(ticker, "").upper() == "CAD"
+
+    def leg_costs(ticker: str, raw_price: float, shares: float,
+                  fill_price: float, on: pd.Timestamp) -> tuple[float, float]:
+        """(spread/slippage cost, commission+FX+fixed cost) for one leg."""
+        entry = cost_model.for_date(on).entry
+        spread = entry.spread_slippage_cost(shares * raw_price)
+        other = entry.trade_cost(
+            shares * fill_price, shares=shares, fx_applies=fx_applies(ticker)
+        ) - entry.spread_slippage_cost(shares * fill_price)
+        return spread, other
 
     cash = float(config.initial_cash)
     positions: dict[str, _Position] = {}
@@ -169,16 +221,18 @@ def run_backtest(
 
     def close_position(pos: _Position, fill_price: float, fill_date: pd.Timestamp,
                        signal_date: pd.Timestamp, reason: str,
-                       slippage_cost: float = 0.0) -> None:
+                       slippage_cost: float = 0.0,
+                       other_cost: float = 0.0) -> None:
         nonlocal cash, traded_notional, cumulative_costs, day_notional, day_costs
         proceeds = pos.shares * fill_price
-        commission = proceeds * commission_rate
-        cash += proceeds - commission
+        cash += proceeds - other_cost
         traded_notional += proceeds
         day_notional += proceeds
-        day_costs += slippage_cost + commission
-        cumulative_costs += slippage_cost + commission
-        pnl = (proceeds - commission) - pos.cost_basis
+        exit_costs = slippage_cost + other_cost
+        day_costs += exit_costs
+        cumulative_costs += exit_costs
+        pnl = (proceeds - other_cost) - pos.cost_basis
+        total_costs = pos.entry_costs + exit_costs
         trades.append(
             {
                 "ticker": pos.ticker,
@@ -192,11 +246,18 @@ def run_backtest(
                 "shares": pos.shares,
                 "weight": pos.weight,
                 "pnl": pnl,
+                "gross_pnl": pnl + total_costs,
+                "costs_paid": total_costs,
+                "borrow_paid": 0.0,
+                "notional": pos.notional,
+                "cost_basis": pos.cost_basis,
                 "return_pct": pnl / pos.cost_basis if pos.cost_basis else np.nan,
                 "hold_days": date_index[fill_date] - date_index[pos.entry_date],
                 "exit_reason": reason,
                 "score": pos.score,
                 "rank": pos.rank,
+                "cost_model_version": cost_model.version,
+                "cost_model_hash": cost_model.config_hash(),
             }
         )
 
@@ -219,30 +280,45 @@ def run_backtest(
                 pos = positions.pop(ticker, None)
                 if pos is None:
                     continue
+                entry = cost_model.for_date(day).entry
+                spread_rate = entry.spread_slippage_bps_per_leg_side / 10_000.0
+                fill_price = raw_open * (1.0 - spread_rate)
+                spread_cost, other_cost = leg_costs(
+                    ticker, raw_open, pos.shares, fill_price, day)
                 close_position(
-                    pos, raw_open * (1.0 - slip), day,
+                    pos, fill_price, day,
                     order["signal_date"], order["reason"],
-                    slippage_cost=pos.shares * raw_open * slip,
+                    slippage_cost=spread_cost, other_cost=other_cost,
                 )
             else:
                 if ticker in positions:
                     continue
-                fill_price = raw_open * (1.0 + slip)
+                entry = cost_model.for_date(day).entry
+                spread_rate = entry.spread_slippage_bps_per_leg_side / 10_000.0
+                fill_price = raw_open * (1.0 + spread_rate)
                 equity_at_open = cash + sum(
                     p.shares * float(open_px.at[day, p.ticker])
                     for p in positions.values()
                     if p.ticker in open_px.columns and pd.notna(open_px.at[day, p.ticker])
                 )
                 budget = min(order["weight"] * equity_at_open, cash)
-                if budget <= 0 or fill_price <= 0:
+                if budget <= entry.commission_per_trade or fill_price <= 0:
                     continue
-                shares = budget / (fill_price * (1.0 + commission_rate))
+                per_share_cash = (
+                    fill_price
+                    + entry.commission_per_share
+                    + fill_price * entry.commission_bps / 10_000.0
+                    + (raw_open * entry.fx_bps / 10_000.0
+                       if fx_applies(ticker) else 0.0)
+                )
+                shares = (budget - entry.commission_per_trade) / per_share_cash
                 cost = shares * fill_price
-                commission = cost * commission_rate
-                cash -= cost + commission
+                spread_cost, other_cost = leg_costs(
+                    ticker, raw_open, shares, fill_price, day)
+                cash -= cost + other_cost
                 traded_notional += cost
                 day_notional += cost
-                buy_costs = shares * raw_open * slip + commission
+                buy_costs = spread_cost + other_cost
                 day_costs += buy_costs
                 cumulative_costs += buy_costs
                 positions[ticker] = _Position(
@@ -256,7 +332,9 @@ def run_backtest(
                     weight=order["weight"],
                     score=order["score"],
                     rank=order["rank"],
-                    cost_basis=cost + commission,
+                    cost_basis=cost + other_cost,
+                    entry_costs=buy_costs,
+                    notional=shares * raw_open,
                 )
 
         # --- 2. Mark to market at today's close.
@@ -382,10 +460,14 @@ def run_backtest(
     for ticker, pos in list(positions.items()):
         if ticker in close_px.columns and pd.notna(close_px.at[final_day, ticker]):
             raw_close = float(close_px.at[final_day, ticker])
-            fill = raw_close * (1.0 - slip)
+            entry = cost_model.for_date(final_day).entry
+            spread_rate = entry.spread_slippage_bps_per_leg_side / 10_000.0
+            fill = raw_close * (1.0 - spread_rate)
+            spread_cost, other_cost = leg_costs(
+                ticker, raw_close, pos.shares, fill, final_day)
             close_position(
                 pos, fill, final_day, final_day, "end_of_backtest",
-                slippage_cost=pos.shares * raw_close * slip,
+                slippage_cost=spread_cost, other_cost=other_cost,
             )
     positions.clear()
     if equity_rows:
@@ -411,6 +493,20 @@ def run_backtest(
     equity_df["equity_no_cost_approx"] = (
         equity_df["equity"] + equity_df["cumulative_costs"]
     )
+    equity_df["relative_vs_sp500"] = np.nan
+    equity_df["relative_drawdown_vs_sp500"] = np.nan
+    if equity_df["benchmark_equity"].notna().any():
+        from dipbuyer.metrics import relative_performance
+
+        relative = relative_performance(
+            equity_df["equity"], equity_df["benchmark_equity"])
+        equity_df.loc[relative.index, "relative_vs_sp500"] = relative["relative"]
+        equity_df.loc[relative.index, "relative_drawdown_vs_sp500"] = (
+            relative["relative_drawdown"])
+    if secondary_benchmark_prices is not None and len(secondary_benchmark_prices):
+        _, secondary_equity = _benchmark_frame(
+            secondary_benchmark_prices, equity_df.index, config.initial_cash)
+        equity_df["secondary_benchmark_equity"] = secondary_equity
     sector_exposure = pd.DataFrame(sector_rows, columns=["date", "sector", "weight"])
 
     trades_df = pd.DataFrame(trades, columns=TRADE_COLUMNS)
@@ -426,6 +522,17 @@ def run_backtest(
         exposure=equity_df["exposure"],
         rank_ic_value=ic_value,
     )
+
+    drag = cost_drag_summary(
+        trades_df, equity_df.reset_index(), initial_cash=config.initial_cash)
+    metrics.update(drag)
+    if "secondary_benchmark_equity" in equity_df and \
+            equity_df["secondary_benchmark_equity"].notna().any():
+        secondary = relative_metrics(
+            equity_df["equity"], equity_df["secondary_benchmark_equity"])
+        suffix = secondary_benchmark_ticker or "secondary"
+        for key, value in secondary.items():
+            metrics[f"secondary_{key}_vs_{suffix}"] = value
 
     split_metrics = None
     if split_date is not None:
@@ -458,6 +565,10 @@ def run_backtest(
         if pit_coverage(constituents, window_start, window_end)
         else [SURVIVORSHIP_WARNING]
     )
+    if benchmark_prices is None or len(benchmark_prices) == 0:
+        warnings.append(
+            "S&P 500 benchmark unavailable: relative performance is unknown, "
+            "not zero. Download SPY history to populate it.")
     if config.require_quality and fundamentals_provider is None:
         warnings.append(
             "Variant requires quality but no fundamentals provider was "
@@ -479,4 +590,10 @@ def run_backtest(
         warnings=warnings,
         split_metrics=split_metrics,
         sector_exposure=sector_exposure,
+        benchmark_label=BENCHMARK_LABEL,
+        secondary_benchmark_ticker=secondary_benchmark_ticker,
+        cost_model_version=cost_model.version,
+        cost_model_hash=cost_model.config_hash(),
+        cost_model=cost_model.to_dict(),
+        cost_drag=drag,
     )
