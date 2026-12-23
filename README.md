@@ -189,6 +189,14 @@ dipbuyer skeptic --variants C --universe sp500 \
   --mechanism "panic overshoot in uptrending names; emotional sellers on the other side"
 dipbuyer skeptic --demo --variants A B C D E F G H GH   # synthetic, labelled
 
+# Check for NEW matched pairs (exploratory!). Scans quality-screen pass
+# names within the same economic grouping only, prints how many
+# combinations were tested vs how many chance would surface, and logs
+# every scan to the trial ledger. Candidates are hypotheses: they must
+# re-qualify on later untouched data. See docs/PAIR_DISCOVERY.md.
+dipbuyer pairs-discover --demo
+dipbuyer pairs-discover
+
 # Visual viewer (Today / Stock detail / Backtest / Signal Lab / Compare / Learn).
 streamlit run src/dipbuyer/app.py
 

@@ -635,6 +635,68 @@ def cmd_skeptic(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pairs_discover(args: argparse.Namespace) -> int:
+    """Exploratory scan for NEW matched pairs (see docs/PAIR_DISCOVERY.md)."""
+    import json
+
+    from dipbuyer.pair_discovery import (
+        append_discovery_log,
+        discover_pairs,
+        format_report,
+        load_discovery_config,
+        load_discovery_universe,
+        load_preregistered_pairs,
+        make_demo_discovery_data,
+    )
+
+    config = load_discovery_config(args.config_dir / "pair-discovery.yaml")
+    if args.demo:
+        prices, universe, preregistered = make_demo_discovery_data()
+    else:
+        universe = load_discovery_universe(args.config_dir / "discovery-universe.csv")
+        preregistered = load_preregistered_pairs(
+            args.config_dir / "preregistered-pairs.csv"
+        )
+        verdicts = {"pass", "watch"} if args.include_watch else {"pass"}
+        tickers = sorted(universe.loc[universe["verdict"].isin(verdicts), "ticker"])
+        end = date.fromisoformat(args.as_of) if args.as_of else date.today()
+        start = end - timedelta(days=550)
+        if args.offline:
+            prices = PriceCache(args.data_dir / "cache").load(tickers)
+            if prices.empty:
+                raise SystemExit(
+                    "No cached prices for discovery names and --offline given. "
+                    "Run without --offline once to download, or use --demo."
+                )
+        else:
+            prices = _provider(args.data_dir).get_prices(tickers, start, end)
+    report = discover_pairs(
+        prices,
+        universe,
+        preregistered,
+        config,
+        as_of=date.fromisoformat(args.as_of) if args.as_of else None,
+        include_watch=args.include_watch,
+        top=args.top,
+        demo=args.demo,
+    )
+    print(format_report(report))
+    if not args.no_save:
+        out_dir = args.data_dir / "pair_discovery"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = report["formation_end"]
+        (out_dir / f"{stamp}.json").write_text(json.dumps(report, indent=2, default=str))
+        if report["candidates"]:
+            pd.DataFrame(report["candidates"]).to_csv(
+                out_dir / f"{stamp}.csv", index=False
+            )
+        entry = append_discovery_log(args.data_dir / "trial_ledger.jsonl", report)
+        print(
+            f"\nLogged scan ({entry['combinations_tested']} combinations tested) to "
+            f"{args.data_dir / 'pair_discovery_log.jsonl'}; artifacts in {out_dir}/"
+        )
+    return 0
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dipbuyer",
@@ -793,6 +855,21 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Do not save equity/report files")
     p.add_argument("--json-out", default=None, help="Write all verdicts as JSON here")
     p.set_defaults(func=cmd_skeptic)
+
+    p = sub.add_parser(
+        "pairs-discover",
+        help="EXPLORATORY scan for new matched pairs (quality-pass names, "
+        "same grouping only; candidates need later confirmation)",
+    )
+    p.add_argument("--demo", action="store_true", help="Synthetic labelled data, offline")
+    p.add_argument("--include-watch", action="store_true",
+                   help="Also consider quality-screen watch names (labelled)")
+    p.add_argument("--top", type=int, default=10)
+    p.add_argument("--as-of", default=None, help="YYYY-MM-DD formation end (default: latest)")
+    p.add_argument("--offline", action="store_true", help="Use price cache only")
+    p.add_argument("--no-save", action="store_true",
+                   help="Do not write artifacts or the trial-ledger entry")
+    p.set_defaults(func=cmd_pairs_discover)
     return parser
 
 
