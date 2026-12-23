@@ -1,4 +1,4 @@
-"""Command-line interface: download-data | scan | backtest | compare | signals.
+"""Command-line interface: download-data | scan | backtest | compare | signals | skeptic.
 
 Thin layer over the engine. Data comes from the CSV cache; missing data is
 downloaded via yfinance unless ``--offline`` is given. The ``signals``
@@ -9,6 +9,7 @@ subcommands journal buy/sell signals and score what price did afterwards
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -39,6 +40,7 @@ from dipbuyer.signal_tracking import (
     strategy_id_for,
 )
 from dipbuyer.signals import compute_indicator_frame, snapshot_for_date
+from dipbuyer.skeptic import TrialLedger, audit_result, load_thresholds
 from dipbuyer.storage import Storage
 from dipbuyer.universe import Universe, load_universe
 
@@ -530,6 +532,105 @@ def cmd_signals_report(args: argparse.Namespace) -> int:
         print(f"\nPer-signal horizon outcomes written to {args.csv}")
     print("\nSmall samples lie: rows flagged 'small sample' are mostly "
           "noise. Judge live_forward separately from backtest.")
+def cmd_skeptic(args: argparse.Namespace) -> int:
+    """Run the Skeptic (noise/luck auditor) over one or more variants.
+
+    Same engine/report path as everything else: the verdict printed here
+    is the same SkepticReport dict the viewer/snapshot render later.
+    Every base run and rerun is appended to the trial ledger.
+    """
+    variants = load_variants(args.config_dir / "variants.yaml")
+    thresholds = load_thresholds(args.config_dir / "skeptic.yaml")
+    ledger = None
+    if not args.no_ledger:
+        ledger = TrialLedger(
+            args.ledger,
+            backfill_path=args.config_dir / "trial_ledger_backfill.jsonl",
+        )
+    reports = []
+    for name in args.variants:
+        if name not in variants:
+            raise SystemExit(f"Unknown variant {name!r}. Available: {sorted(variants)}")
+        config = variants[name]
+        if args.demo:
+            from dipbuyer.demo import DEMO_LABEL, make_demo_data
+
+            demo = make_demo_data()
+            all_dates = sorted(demo.prices["date"].unique())
+            start = pd.Timestamp(all_dates[260]).date()
+            prices, benchmark = demo.prices, demo.benchmark_prices
+            constituents, min_dv = demo.constituents, demo.min_dollar_volume
+            universe_name, bench_ticker = "demo", demo.benchmark_ticker
+            fundamentals = demo.fundamentals_provider
+            earnings = demo.earnings_provider
+            label = DEMO_LABEL
+            end = pd.Timestamp(all_dates[-1]).date()
+        else:
+            universe = load_universe(args.universe, args.config_dir)
+            start = date.fromisoformat(args.start)
+            end = date.fromisoformat(args.end)
+            load_start = start - timedelta(days=WARMUP_DAYS)
+            prices, benchmark = _load_prices(
+                universe, load_start, end,
+                data_dir=args.data_dir, offline=args.offline,
+            )
+            constituents = universe.constituents
+            min_dv = universe.min_dollar_volume
+            universe_name, bench_ticker = universe.name, universe.benchmark
+            fundamentals, earnings = _cached_phase2_providers(args.data_dir)
+            label = ""
+
+        def rerun(cfg, purpose, _start=start, _end=end, _prices=prices,
+                  _constituents=constituents, _universe=universe_name,
+                  _bench_ticker=bench_ticker, _benchmark=benchmark,
+                  _min_dv=min_dv, _fundamentals=fundamentals,
+                  _earnings=earnings):
+            return run_backtest(
+                _prices, _constituents, cfg,
+                universe_name=_universe, benchmark_ticker=_bench_ticker,
+                benchmark_prices=_benchmark, min_dollar_volume=_min_dv,
+                start=_start, end=_end,
+                fundamentals_provider=_fundamentals,
+                earnings_provider=_earnings,
+            )
+
+        result = rerun(config, "backtest")
+        equity_ref = None
+        if not args.no_save:
+            out_dir = args.data_dir / "skeptic"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            equity_path = out_dir / f"{name}_{config.config_hash()}_equity.csv"
+            result.equity.to_csv(equity_path, index=False)
+            equity_ref = str(equity_path)
+        report = audit_result(
+            result,
+            prices=prices, constituents=constituents,
+            benchmark_prices=benchmark, min_dollar_volume=min_dv,
+            rerun=None if args.quick else rerun,
+            ledger=ledger, thresholds=thresholds,
+            placebo_runs=args.placebo_runs, seed=args.seed,
+            mechanism=args.mechanism, label=label,
+            runner="cli-skeptic", start=str(start), end=str(end),
+            daily_returns_ref=equity_ref,
+            fundamentals_provider=fundamentals, earnings_provider=earnings,
+            do_placebo=not args.no_placebo,
+            do_plateau=not args.quick, do_stress=not args.quick,
+        )
+        print(report.render_text())
+        print()
+        reports.append(report)
+        if not args.no_save:
+            out_dir = args.data_dir / "skeptic"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{name}_{config.config_hash()}_report.json").write_text(
+                json.dumps(report.to_dict(), indent=2, default=str),
+                encoding="utf-8",
+            )
+    if args.json_out:
+        Path(args.json_out).write_text(
+            json.dumps([r.to_dict() for r in reports], indent=2, default=str),
+            encoding="utf-8",
+        )
     print("Research/paper only — not financial advice.")
     return 0
 
@@ -666,6 +767,32 @@ def build_parser() -> argparse.ArgumentParser:
     journal_arg(p)
     filter_args(p)
     p.set_defaults(func=cmd_signals_report)
+    p = sub.add_parser(
+        "skeptic",
+        help="Noise/luck audit (shoulder demon): placebo, HAC t, plateau, "
+             "concentration, stress -> RED/AMBER/GREEN verdict",
+    )
+    p.add_argument("--universe", default="sp500")
+    p.add_argument("--variants", nargs="+", default=["C"])
+    p.add_argument("--demo", action="store_true",
+                   help="Audit on synthetic DEMO data (labelled, offline)")
+    p.add_argument("--start", default="2015-01-01")
+    p.add_argument("--end", default=str(date.today()))
+    p.add_argument("--offline", action="store_true", help="Use cache only")
+    p.add_argument("--placebo-runs", type=int, default=1000)
+    p.add_argument("--seed", type=int, default=20261223)
+    p.add_argument("--mechanism", default=None,
+                   help="Why the edge should persist / who is on the other side")
+    p.add_argument("--ledger", type=Path, default=Path("data/trial_ledger.jsonl"))
+    p.add_argument("--no-ledger", action="store_true",
+                   help="Do not append runs to the trial ledger (discouraged)")
+    p.add_argument("--no-placebo", action="store_true")
+    p.add_argument("--quick", action="store_true",
+                   help="Skip plateau/stress reruns (verdict caps at AMBER)")
+    p.add_argument("--no-save", action="store_true",
+                   help="Do not save equity/report files")
+    p.add_argument("--json-out", default=None, help="Write all verdicts as JSON here")
+    p.set_defaults(func=cmd_skeptic)
     return parser
 
 
