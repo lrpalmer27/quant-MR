@@ -77,8 +77,6 @@ download data ────► compute signals ──► rank candidates ──�
   refresh before real use, see below).
 - `tests/` — synthetic-data tests, no network. `notebooks/` — experiments.
 - `data/` — downloaded prices, database, reports. Gitignored, never commit.
-- `results/` — frozen viewer snapshot for phone review (`scripts/build_site.py`).
-  Gitignored local output; the published copy lives on `gh-pages`, never on main.
 
 ## Quickstart
 
@@ -167,12 +165,6 @@ dipbuyer scan --universe sp500 --variant GH
 
 # Visual viewer (Today / Stock detail / Backtest / Signal Lab / Compare / Learn).
 streamlit run src/dipbuyer/app.py
-
-# Freeze viewer results into results/ (gitignored) for phone review.
-# Local subsets are fast; --full is what publishing runs (see below).
-python scripts/build_site.py --only today
-python scripts/build_site.py --only backtest --variant GH
-python scripts/build_site.py --full
 
 # Tests + lint (synthetic data only, no network).
 pytest
@@ -264,53 +256,6 @@ How to read the two views people ask about:
   should rise left-to-right, and mean Rank IC persistently above
   ~0.03–0.05 is a modest real edge. Flat deciles or IC at zero means
   the ranking is noise, however good one backtest looks.
-
-### Phone snapshot (GitHub Pages)
-
-The same viewer results are also published as a static snapshot page
-you can check from your phone: **https://lrpalmer27.github.io/quant-MR/**
-— Today candidates, backtest tear sheet, and variant compare, frozen
-with the generated-at / data as-of / source commit stated on the page.
-**Nothing in the web version doesn't happen locally first:** same
-engine, same analytics, same charts, same demo dataset, same numbers.
-It is a published copy of local results, not a second implementation
-and not live.
-
-One results workflow, two speeds:
-
-- **Locally, run subsets.** Downloading data is the normal path
-  (`dipbuyer download-data --universe sp500`, then everything reads
-  the local cache). Freeze just the piece you want into `results/`
-  (gitignored, never committed) and open `results/index.html`:
-  `python scripts/build_site.py --only today` (fast),
-  `--only backtest --variant GH`, or
-  `--only compare --compare-variants C G H GH`. One universe, one
-  variant, one section at a time — no waiting for the full workflow.
-  Partial snapshots are labelled partial on the page. `--demo` is the
-  explicit fallback before downloading: the viewer's synthetic DEMO
-  universe, labelled DEMO everywhere.
-- **Publishing runs the full workflow.** Every merge to `main` runs
-  `.github/workflows/publish-site.yaml`: it downloads data in CI,
-  runs `python scripts/build_site.py --full` from main (Today +
-  Backtest + Compare), and pushes only the webpage files
-  (`index.html`, `snapshot.json`, `.nojekyll`) to the `gh-pages`
-  branch GitHub Pages serves. Main never contains a committed publish
-  copy. A manual run (Actions → "Publish snapshot to gh-pages" → Run
-  workflow) re-publishes on demand and can pick demo mode / universe /
-  variant.
-- **First publish only:** after the first workflow run creates the
-  `gh-pages` branch, set repo **Settings → Pages → Source: Deploy
-  from a branch → `gh-pages` / (root)** and save; that triggers the
-  first build. (The branch must exist before it can be selected.)
-- **Honesty labels:** CI runs on the small seed universes until you
-  refresh constituents, and the page says so (seed-universe +
-  survivorship warnings). If the CI data download fails, the publish
-  fails loudly and the site keeps the last good snapshot — it never
-  silently swaps in demo or stale data.
-- **The page is public:** anyone with the link can read it. Never
-  publish anything private in a snapshot.
-
-Full procedure, research, and troubleshooting: [docs/SITE.md](docs/SITE.md).
 
 ### Refreshing universe lists (incl. TSX)
 
