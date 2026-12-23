@@ -173,6 +173,42 @@ ruff check .
 
 Global options `--config-dir` and `--data-dir` go before the subcommand.
 
+### Phone snapshot (GitHub Pages)
+
+The study is also published as a static snapshot page you can check
+from your phone: **https://lrpalmer27.github.io/quant-MR/** — ranked
+candidates, backtest tear sheet vs benchmark, variant compare, and a
+plain-English glossary, with the generated-at / data as-of / source
+commit stated on the page. It is a snapshot, not live: it only changes
+when a new one is published.
+
+- **Publish = merge to `main`.** Every merge runs
+  `.github/workflows/publish-site.yml`: it runs the study from main
+  (downloads data in CI, scan/backtest/compare), builds the page, and
+  pushes only the webpage files to the `gh-pages` branch that GitHub
+  Pages serves. Main never contains a committed publish copy. A manual
+  run (Actions → "Publish snapshot to gh-pages" → Run workflow)
+  re-publishes on demand and can pick demo mode / universe / variant.
+- **Preview locally first:** `python scripts/build_site.py --demo`
+  (synthetic, labelled DEMO) or `python scripts/build_site.py
+  --universe sp500` (real, from your local `data/` cache) writes
+  `results/` — gitignored local output with exactly the layout that
+  gets published. Open `results/index.html`, review, then merge.
+  `results/` itself is never committed.
+- **First publish only:** after the first workflow run creates the
+  `gh-pages` branch, set repo **Settings → Pages → Source: Deploy from
+  a branch → `gh-pages` / (root)** and save; that triggers the first
+  build. (The branch must exist before it can be selected.)
+- **Honesty labels:** CI runs on the small seed universes until you
+  refresh constituents, and the page says so (seed-universe +
+  survivorship warnings). If the CI data download fails, the publish
+  fails loudly and the site keeps the last good snapshot — it never
+  silently swaps in demo or stale data.
+- **The page is public:** anyone with the link can read it. Never
+  publish anything private in a snapshot.
+
+Full procedure, research, and troubleshooting: [docs/SITE.md](docs/SITE.md).
+
 ### Refreshing universe lists (incl. TSX)
 
 The CSVs in `config/universes/` are **small seed lists** (~20–30 names),

@@ -10,6 +10,11 @@ env/
 
 # Local data, caches, reports, databases (never commit market data)
 data/
+
+# Local snapshot output: results/ duplicates what the publish workflow
+# pushes to gh-pages. It is Logan's local dev results folder and must
+# never be committed to main (the generator creates it on demand).
+results/
 *.db
 *.sqlite
 *.sqlite3
