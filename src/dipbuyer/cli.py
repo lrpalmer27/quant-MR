@@ -2,7 +2,7 @@
 
 download-data | scan | backtest | compare | watchlist | discover |
 costs | quality-screen | pairs-scan | pairs-backtest | pairs-compare |
-signals | skeptic | search | momentum-search.
+signals | skeptic | search | momentum-search | moonshot.
 
 Thin layer over the engine. Data comes from the CSV cache; missing data is
 downloaded via yfinance unless ``--offline`` is given. The ``signals``
@@ -1141,6 +1141,43 @@ def cmd_momentum_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_moonshot(args: argparse.Namespace) -> int:
+    """Moonshot studies vs +10pp/yr bar (fixed rules, all variants logged)."""
+    from dipbuyer.moonshot import (
+        SECTOR_ETFS,
+        TICKERS,
+        prepare,
+        render_md,
+        run_studies,
+        save_results,
+    )
+
+    nasdaq = pd.read_csv(args.config_dir / "universes/nasdaq100.csv",
+                         dtype=str)
+    seed = sorted(nasdaq["ticker"])
+    tickers = sorted(set(TICKERS) | set(SECTOR_ETFS) | set(seed))
+    cache = PriceCache(args.data_dir / "cache")
+    if args.offline:
+        prices = cache.load(tickers)
+        if len(prices) == 0:
+            raise SystemExit("No cached prices and --offline given.")
+    else:
+        prices = _provider(args.data_dir).get_prices(
+            tickers, date(2007, 1, 1), date.today())
+    data = prepare(prices, cost_model=_cost_model(args),
+                   capital=args.capital)
+    result = run_studies(data, seed)
+    if args.study:
+        result = {**result, "results": [r for r in result["results"]
+                                         if r["study"] == args.study]}
+    print(render_md(result))
+    if not args.no_save and not args.study:
+        save_results(result, args.config_dir / "moonshot-results.json")
+        print("Saved config/moonshot-results.json "
+              "(docs/MOONSHOT.md is the research review).")
+    return 0
+
+
 def cmd_skeptic(args: argparse.Namespace) -> int:
     """Run the Skeptic (noise/luck auditor) over one or more variants.
 
@@ -1494,6 +1531,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--offline", action="store_true", help="Use cache only")
     p.add_argument("--no-save", action="store_true")
     p.set_defaults(func=cmd_momentum_search)
+
+
+    p = sub.add_parser(
+        "moonshot",
+        help="Moonshot studies: beat S&P 500 by +10pp/yr? (fixed rules)")
+    p.add_argument("--study", default=None,
+                   help="lev_trend|hfea|crypto|conc_momentum|short_vol|"
+                        "vol_target")
+    p.add_argument("--capital", type=float, default=1000)
+    p.add_argument("--offline", action="store_true", help="Use cache only")
+    p.add_argument("--no-save", action="store_true")
+    p.set_defaults(func=cmd_moonshot)
 
     p = sub.add_parser(
         "skeptic",

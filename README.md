@@ -175,6 +175,14 @@ winners; random-pick placebo also beats SPY there). On the clean
 sector-ETF universe the best trial is below hurdle on validate.
 Not adoption evidence; paper/forward-test only.
 
+Moonshot studies ([docs/MOONSHOT.md](docs/MOONSHOT.md)): six strategy
+families vs a +10pp/year bar — leveraged ETF trend, HFEA, crypto trend,
+concentrated momentum, short volatility, vol-target leverage — each
+with its own app tab ("Moonshot: ..."). TQQQ trend and BTC trend clear
++10pp on the 2023-latest test fold with -55%/-64% worst drawdowns;
+HFEA/short-vol/vol-target fail. `dipbuyer moonshot [--study name]`.
+Paper only; size so -60% is survivable.
+
 
 ## How the pieces fit together
 
