@@ -4,8 +4,23 @@ Phase 1 (merged): deterministic engine, scanner, backtester, CLI,
 Streamlit dashboard, variants A–F, SQLite snapshots/runs, tests, docs.
 Local-first, paper only, no agents, no broker.
 
-Phase 2 (this PR): fundamentals quality filter (variant G), earnings
+Phase 2 (merged): fundamentals quality filter (variant G), earnings
 veto (variant H, GH = both), point-in-time constituents, TSX refresh.
+
+Visual viewer V1-V3 (this PR): Streamlit + Plotly pages — Today
+(regime banner, sector treemap, candidate cards, near misses), Stock
+detail (linked candle/RSI/z/IBS panes, score waterfall, quality/
+earnings panel), Backtest tear sheet (equity with/without costs,
+underwater + worst-5, rolling stats, monthly heatmap, sector/cash,
+trade diagnostics, standalone HTML export), Signal Lab (decile
+forward returns, Rank IC, event study, ablation, turnover from saved
+snapshots), Compare (small multiples, risk-return, metrics heatmap,
+parameter-landscape view for future sweep CSVs), Learn (slider
+playground, anatomy of a trade, glossary). Linked sidebar parameters,
+question titles + takeaways + raw-data expanders, colorblind-safe
+palette, deterministic DEMO mode for offline exploration. Pure chart
+builders in charts.py, pure analytics in analytics.py; backtest output
+gained per-day holdings/turnover/costs/sector-exposure series.
 Next: Phase 3.
 
 Each phase below is written as future GitHub issues with acceptance
@@ -36,6 +51,15 @@ proves a delisted ticker is tradable before its removal date and not after.
 Documented, repeatable way to refresh `config/universes/tsx.csv`.
 Acceptance: one command or a short manual procedure in README; as_of updated.
 
+## Visual viewer V1–V3 ✅ done
+
+Acceptance met: a friend can open Today, name the top candidate and
+why, open its chart and point to the stretch, then open a backtest
+and say whether it beat the benchmark and what the worst drawdown
+felt like — in DEMO mode before any download, or on real caches.
+Signal follow-through (formerly a Phase 3 issue) is delivered here
+as the Signal Lab; paper-trade/leaderboard remain Phase 3.
+
 ## Phase 3 — Friends, paper trades, leaderboard (next)
 
 ### Issue: Paper-trade tracking per friend
@@ -50,10 +74,10 @@ leaderboard ranks variants and people on expectancy and drawdown, not
 win rate. Acceptance: immutable timestamps, ownership disclosure field,
 exportable summary for the group chat.
 
-### Issue: Signal follow-through report
+### Issue: Signal follow-through report ✅ (delivered in viewer V3)
 For every saved snapshot, report 1/3/5/10-day forward returns of ranked
 candidates (taken or not). Acceptance: Rank IC over time, hit rate by
-score decile, no look-ahead in forward windows.
+score decile, no look-ahead in forward windows. Done in Signal Lab.
 
 ## Phase 4 — Scheduled scans and alerts
 
