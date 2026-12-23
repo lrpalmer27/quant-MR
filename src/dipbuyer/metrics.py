@@ -12,6 +12,19 @@ import pandas as pd
 
 TRADING_DAYS = 252
 
+# Project-wide headline benchmark (Logan, 2026-12-23).  SPY adjusted
+# close is the labelled total-return proxy unless ^SP500TR is supplied.
+BENCHMARK_TICKER = "SPY"
+BENCHMARK_NAME = "S&P 500"
+BENCHMARK_LABEL = "S&P 500 total return (SPY adjusted-close proxy)"
+SECONDARY_BENCHMARKS = {"nasdaq100": "QQQ", "tsx": "XIC.TO", "pairs": "XLP"}
+
+
+def benchmark_label(ticker: str | None = None) -> str:
+    if ticker in (None, BENCHMARK_TICKER, "^SP500TR"):
+        return BENCHMARK_LABEL
+    return f"{ticker} (secondary context only)"
+
 
 def max_drawdown(equity: pd.Series) -> float:
     """Worst peak-to-trough decline, as a negative fraction (e.g. -0.25)."""
@@ -87,6 +100,66 @@ def rank_ic(scores: pd.Series, forward_returns: pd.Series) -> float:
     return float(ranked.iloc[:, 0].corr(ranked.iloc[:, 1]))
 
 
+def relative_performance(
+    equity: pd.Series, benchmark_equity: pd.Series
+) -> pd.DataFrame:
+    """Strategy, S&P 500, relative wealth, and relative drawdown.
+
+    Relative wealth is strategy wealth divided by benchmark wealth after
+    both are rebased to 1.  Its drawdown answers: how far behind the
+    S&P 500 did this fall from its best relative point?
+    """
+    frame = pd.concat(
+        [equity.rename("strategy"), benchmark_equity.rename("benchmark")],
+        axis=1, join="inner",
+    ).dropna().sort_index()
+    if len(frame) == 0:
+        return pd.DataFrame(columns=[
+            "strategy", "benchmark", "relative", "excess_cumulative",
+            "relative_drawdown",
+        ])
+    strategy = frame["strategy"] / frame["strategy"].iloc[0]
+    benchmark = frame["benchmark"] / frame["benchmark"].iloc[0]
+    relative = strategy / benchmark
+    return pd.DataFrame({
+        "strategy": strategy,
+        "benchmark": benchmark,
+        "relative": relative,
+        "excess_cumulative": strategy - benchmark,
+        "relative_drawdown": relative / relative.cummax() - 1.0,
+    }, index=frame.index)
+
+
+def relative_metrics(
+    equity: pd.Series, benchmark_equity: pd.Series
+) -> dict[str, float]:
+    """Excess/alpha/beta/IR/relative-drawdown vs the S&P 500."""
+    frame = relative_performance(equity, benchmark_equity)
+    if len(frame) < 2:
+        return {}
+    strategy = equity.dropna().sort_index()
+    benchmark = benchmark_equity.dropna().sort_index()
+    alpha, beta = alpha_beta(strategy.pct_change(), benchmark.pct_change())
+    active = strategy.pct_change() - benchmark.pct_change()
+    return {
+        "benchmark_total_return": float(frame["benchmark"].iloc[-1] - 1.0),
+        "benchmark_cagr": cagr(benchmark),
+        "benchmark_max_drawdown": max_drawdown(benchmark),
+        "excess_total_return": float(frame["excess_cumulative"].iloc[-1]),
+        "excess_cagr": cagr(strategy) - cagr(benchmark),
+        "relative_total_return": float(frame["relative"].iloc[-1] - 1.0),
+        "relative_max_drawdown": float(frame["relative_drawdown"].min()),
+        "alpha_annualized": alpha,
+        "beta": beta,
+        "information_ratio": information_ratio(
+            strategy.pct_change(), benchmark.pct_change()),
+        "tracking_error": (
+            float(active.dropna().std(ddof=1) * np.sqrt(TRADING_DAYS))
+            if active.notna().sum() > 1 else float("nan")
+        ),
+    }
+
+
 def compute_metrics(
     equity: pd.Series,
     trades: pd.DataFrame,
@@ -122,21 +195,7 @@ def compute_metrics(
     }
 
     if benchmark_equity is not None and len(benchmark_equity.dropna()) > 1:
-        bench = benchmark_equity.dropna().sort_index()
-        bench_daily = bench.pct_change()
-        alpha, beta = alpha_beta(daily, bench_daily)
-        metrics.update(
-            {
-                "benchmark_total_return": float(bench.iloc[-1] / bench.iloc[0] - 1.0),
-                "benchmark_cagr": cagr(bench),
-                "benchmark_max_drawdown": max_drawdown(bench),
-                "excess_total_return": metrics["total_return"]
-                - float(bench.iloc[-1] / bench.iloc[0] - 1.0),
-                "alpha_annualized": alpha,
-                "beta": beta,
-                "information_ratio": information_ratio(daily, bench_daily),
-            }
-        )
+        metrics.update(relative_metrics(equity, benchmark_equity))
 
     if trades is not None and len(trades):
         returns = trades["return_pct"].astype(float)

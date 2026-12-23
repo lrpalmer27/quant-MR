@@ -1,0 +1,18 @@
+# Mean Reversion Buyer trade-cost model.
+# Edit this file when broker, spread, borrow, or FX costs change.
+# Add a new schedule entry with its effective_from date; do not rewrite
+# old entries if you want old backtests to stay reproducible.
+# Defaults reproduce the pre-registered Phase 3 primary scenario exactly:
+# 5 bps spread/slippage per leg per side, 50 bps/year borrow, no
+# commission, no FX charge.
+version: "1.0.0"
+currency: USD
+schedule:
+  - effective_from: "2010-01-01"
+    label: "pre-registered primary"
+    commission_per_trade: 0.0
+    commission_per_share: 0.0
+    commission_bps: 0.0
+    spread_slippage_bps_per_leg_side: 5.0
+    borrow_bps_per_year: 50.0
+    fx_bps: 0.0

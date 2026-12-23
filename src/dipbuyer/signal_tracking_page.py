@@ -102,15 +102,16 @@ def _path_chart(path: pd.DataFrame, record: SignalRecord) -> go.Figure:
 
 def render_signal_tracking_page(ctx, data_dir: Path = Path("data")) -> None:
     """Render the page for the viewer's linked context (duck-typed)."""
-    st.header("Signal Tracking — when we said buy/sell, what happened next?")
+    st.header("Did past signals work?")
     st.markdown(
-        "Every journaled signal is scored at +1/3/5/10/20/60 trading days "
-        "against its benchmark. **Live-forward** signals (recorded before "
-        "the outcome was known) are the only true forward test; "
-        "**backtest** signals are backfilled history and are always shown "
-        "separately. Sell signals score positive when price falls "
-        "(avoided loss). Pending horizons have no return yet — nothing is "
-        "extrapolated."
+        '<div class="answer-banner">Journaled buy/sell signals, scored '
+        "vs the S&P 500 after the fact.</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Live-forward signals (recorded before the outcome) are the only "
+        "true forward test; backtest signals are labelled history. "
+        "Horizons: +1/3/5/10/20/60 trading days."
     )
 
     if ctx.demo:

@@ -71,6 +71,18 @@ class FundamentalsRecord:
     debt_to_equity: float | None = None  # ratio, not percent
     free_cash_flow: float | None = None  # listing currency
     revenue_growth: float | None = None  # fraction, year over year
+    # Phase 3 (quality-producer screen + pairs valuation confirmation).
+    # All optional: older cache rows simply leave them unknown.
+    market_cap: float | None = None  # listing currency, at snapshot date
+    ebitda: float | None = None
+    total_debt: float | None = None
+    total_cash: float | None = None
+    operating_margin: float | None = None  # fraction
+    gross_margin: float | None = None  # fraction
+    dividend_yield: float | None = None  # fraction (0.03 = 3%)
+    payout_ratio: float | None = None  # fraction
+    ev_ebitda: float | None = None  # multiple
+    ev_ebit: float | None = None  # multiple; not supplied by yfinance info
     source: str = "unknown"
 
 

@@ -497,4 +497,4 @@ def test_viewer_signal_tracking_page_renders_in_demo_mode():
     app.run()
     assert not app.exception, app.exception
     headers = [h.value for h in app.header]
-    assert any("Signal Tracking" in h for h in headers)
+    assert any("Did past signals work?" in h for h in headers)

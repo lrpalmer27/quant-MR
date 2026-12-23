@@ -21,7 +21,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 # Okabe-Ito colorblind-safe palette.
-BLUE = "#0072B2"
+BLUE = "#2563EB"  # one accent
 SKY = "#56B4E9"
 GREEN = "#009E73"
 ORANGE = "#E69F00"
@@ -40,14 +40,26 @@ DIVERGING_R = [[0.0, BLUE], [0.5, "#F7F7F7"], [1.0, VERMILLION]]
 
 def _base(fig: go.Figure, title: str, height: int = 420) -> go.Figure:
     fig.update_layout(
-        title={"text": title, "font": {"size": 16}},
+        title={"text": title, "font": {"size": 17}},
         template="plotly_white",
         height=height,
-        margin={"l": 55, "r": 25, "t": 55, "b": 45},
+        margin={"l": 55, "r": 90, "t": 55, "b": 45},
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
         hovermode="closest",
+        font={"size": 13},
     )
+    fig.update_xaxes(showgrid=False, nticks=6, zeroline=False)
+    fig.update_yaxes(gridcolor="rgba(127,127,127,0.15)", nticks=6,
+                     zeroline=False)
     return fig
+
+
+def _direct_label(fig: go.Figure, x, y, text: str, color: str) -> None:
+    if x is None or y is None or pd.isna(y):
+        return
+    fig.add_annotation(
+        x=x, y=y, text=text, showarrow=False, xanchor="left",
+        xshift=6, font={"size": 12, "color": color})
 
 
 def empty_fig(title: str, message: str, height: int = 300) -> go.Figure:
@@ -317,13 +329,13 @@ def stock_chart(
 def equity_chart(
     equity: pd.DataFrame,
     *,
-    benchmark_name: str = "Benchmark",
+    benchmark_name: str = "S&P 500",
     variant_name: str = "Strategy",
     log_scale: bool = False,
     drawdown_periods: pd.DataFrame | None = None,
 ) -> go.Figure:
     """Equity vs benchmark, with/without costs, worst drawdowns shaded."""
-    title = "Did it beat doing nothing — after costs?"
+    title = "Strategy vs S&P 500, after costs"
     if equity is None or len(equity) == 0:
         return empty_fig(title, "No backtest equity curve yet. Run a backtest first.")
     df = equity.copy()
@@ -352,13 +364,46 @@ def equity_chart(
             name=f"{benchmark_name} buy & hold (do nothing)", mode="lines",
             line={"color": GREY, "width": 2, "dash": "dash"},
         ))
+    _direct_label(fig, df["date"].iloc[-1], df["equity"].iloc[-1],
+                  variant_name, BLUE)
+    if "benchmark_equity" in df and df["benchmark_equity"].notna().any():
+        bench = df["benchmark_equity"].dropna()
+        _direct_label(fig, df.loc[bench.index[-1], "date"], bench.iloc[-1],
+                      benchmark_name, GREY)
     fig.update_yaxes(title="Equity ($)", type="log" if log_scale else "linear")
     return _base(fig, title, height=460)
 
 
+def relative_chart(equity: pd.DataFrame) -> go.Figure:
+    """Relative wealth vs S&P 500: above 1 = ahead, below 1 = behind."""
+    title = "Ahead of or behind the S&P 500?"
+    if equity is None or len(equity) == 0 or \
+            "relative_vs_sp500" not in equity or \
+            equity["relative_vs_sp500"].notna().sum() < 2:
+        return empty_fig(title, "S&P 500 benchmark history is missing.")
+    df = equity.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=df["date"], y=df["relative_vs_sp500"], name="Relative wealth",
+        mode="lines", line={"color": BLUE, "width": 2.4}))
+    fig.add_hline(y=1.0, line_color=GREY, line_dash="dash",
+                  annotation_text="even with S&P 500")
+    if "relative_drawdown_vs_sp500" in df:
+        fig.add_trace(go.Scatter(
+            x=df["date"], y=1.0 + df["relative_drawdown_vs_sp500"],
+            name="Relative drawdown", mode="lines",
+            line={"color": VERMILLION, "width": 1.4, "dash": "dot"}))
+    last = df["relative_vs_sp500"].dropna()
+    _direct_label(fig, df.loc[last.index[-1], "date"], last.iloc[-1],
+                  "vs S&P 500", BLUE)
+    fig.update_yaxes(title="Relative wealth (1 = even)")
+    return _base(fig, title, height=360)
+
+
 def underwater_chart(equity: pd.DataFrame) -> go.Figure:
     """Drawdown (underwater) curve: how far below the peak, for how long."""
-    title = "How painful was the ride? (drawdown from peak)"
+    title = "Worst fall from peak"
     if equity is None or len(equity) == 0:
         return empty_fig(title, "No backtest equity curve yet.")
     from dipbuyer.metrics import drawdown_series
@@ -381,7 +426,7 @@ def rolling_chart(rolling: pd.DataFrame) -> go.Figure:
     if rolling is None or len(rolling) == 0:
         return empty_fig(title, "Not enough history for rolling statistics.")
     fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06,
-                        subplot_titles=("Rolling Sharpe (126d)", "Rolling beta vs benchmark",
+                        subplot_titles=("Rolling Sharpe (126d)", "Rolling beta vs S&P 500",
                                         "Rolling volatility (annualized)"))
     fig.add_trace(go.Scatter(x=rolling["date"], y=rolling["rolling_sharpe"],
                              name="Sharpe", line={"color": BLUE}), row=1, col=1)
@@ -428,7 +473,7 @@ def yearly_bars(yearly: pd.DataFrame) -> go.Figure:
                          textposition="outside"))
     if yearly["benchmark"].notna().any():
         fig.add_trace(go.Bar(x=yearly["year"].astype(str),
-                             y=yearly["benchmark"] * 100, name="Benchmark",
+                             y=yearly["benchmark"] * 100, name="S&P 500",
                              marker_color=GREY,
                              text=[_pct(v) for v in yearly["benchmark"]],
                              textposition="outside"))
@@ -748,10 +793,10 @@ def turnover_chart(turnover: pd.DataFrame) -> go.Figure:
 
 def small_multiples_equity(
     equity_by_variant: dict[str, pd.DataFrame],
-    benchmark_name: str = "Benchmark",
+    benchmark_name: str = "S&P 500",
 ) -> go.Figure:
     """One mini equity panel per variant, shared axes (QuantConnect-style)."""
-    title = "How does each variant's path compare?"
+    title = "Each version vs S&P 500"
     items = [(k, v) for k, v in equity_by_variant.items()
              if v is not None and len(v)]
     if not items:
@@ -877,3 +922,107 @@ def parameter_heatmap(
     fig.update_xaxes(title=x_label)
     fig.update_yaxes(title=y_label)
     return _base(fig, title, height=460)
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 pairs charts
+# ---------------------------------------------------------------------------
+
+def pair_ratio_chart(
+    frame: pd.DataFrame, pair_id: str, *, z_entry: float = 2.0,
+    z_exit: float = 0.5, z_break: float = 3.5,
+) -> go.Figure:
+    """Ratio + lagged z with entry/exit/break bands for one pair.
+
+    ``frame``: date, ratio (exp of log spread), z. Question title states
+    what to look for; bands are labelled, not color-only.
+    """
+    title = f"{pair_id}: stretched enough? (z-score: distance from normal)"
+    if frame is None or len(frame) == 0 or "z" not in frame:
+        return empty_fig(title, "No pair price history cached yet.\n"
+                                "Run: dipbuyer pairs-compare (downloads) "
+                                "or switch DEMO on.")
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True,
+                        row_heights=[0.45, 0.55], vertical_spacing=0.08,
+                        subplot_titles=[f"{pair_id} price ratio (A/B)",
+                                        "Stretch (z-score): ±2 = entry zone"])
+    fig.add_trace(go.Scatter(
+        x=frame["date"], y=frame["ratio"], name="ratio", mode="lines",
+        line={"color": BLUE}), row=1, col=1)
+    fig.add_trace(go.Scatter(
+        x=frame["date"], y=frame["z"], name="z", mode="lines",
+        line={"color": PURPLE}), row=2, col=1)
+    for level, label, color, dash in [
+        (z_entry, f"entry +{z_entry:.1f}", VERMILLION, "dash"),
+        (-z_entry, f"entry -{z_entry:.1f}", VERMILLION, "dash"),
+        (z_exit, f"exit +{z_exit:.1f}", GREEN, "dot"),
+        (-z_exit, f"exit -{z_exit:.1f}", GREEN, "dot"),
+        (z_break, f"break +{z_break:.1f}", GREY, "dashdot"),
+        (-z_break, f"break -{z_break:.1f}", GREY, "dashdot"),
+        (0.0, "mean", LIGHT_GREY, "solid"),
+    ]:
+        fig.add_hline(y=level, line={"color": color, "dash": dash, "width": 1},
+                      annotation_text=label, annotation_position="right",
+                      row=2, col=1)
+    return _base(fig, title, height=560)
+
+
+def pairs_equity_chart(
+    equity_by_arm: dict[str, pd.DataFrame],
+    benchmark_equity: pd.DataFrame | None = None,
+) -> go.Figure:
+    """All arms plus S&P 500 buy-and-hold on shared axes."""
+    title = "Pairs arms vs S&P 500"
+    fig = go.Figure()
+    colors = {"A0": GREY, "A1": SKY, "P-LO1": ORANGE, "P-LO2": BLUE,
+              "P-MN1": GREEN, "P-MN2": PURPLE}
+    plotted = False
+    for arm, equity in equity_by_arm.items():
+        if equity is None or len(equity) == 0:
+            continue
+        fig.add_trace(go.Scatter(
+            x=equity["date"], y=equity["equity"], name=arm, mode="lines",
+            line={"color": colors.get(arm, GREY),
+                  "dash": "dot" if arm in ("A0", "A1") else "solid"}))
+        plotted = True
+        _direct_label(fig, equity["date"].iloc[-1], equity["equity"].iloc[-1],
+                      arm, colors.get(arm, GREY))
+    bench_frame = benchmark_equity
+    if (bench_frame is None or len(bench_frame) == 0) and equity_by_arm:
+        for equity in equity_by_arm.values():
+            if equity is not None and "benchmark_equity" in equity and \
+                    equity["benchmark_equity"].notna().any():
+                bench_frame = equity[["date", "benchmark_equity"]]
+                break
+    if bench_frame is not None and len(bench_frame):
+        fig.add_trace(go.Scatter(
+            x=bench_frame["date"], y=bench_frame["benchmark_equity"],
+            name="S&P 500 buy & hold", mode="lines",
+            line={"color": "#111827", "width": 2.2, "dash": "dash"}))
+        _direct_label(
+            fig, bench_frame["date"].iloc[-1],
+            bench_frame["benchmark_equity"].iloc[-1], "S&P 500", "#111827")
+        plotted = True
+    if not plotted:
+        return empty_fig(title, "No pairs backtest run yet.")
+    fig.update_yaxes(title_text="Equity ($, start 100k)")
+    return _base(fig, title, height=460)
+
+
+def leg_attribution_chart(trades: pd.DataFrame) -> go.Figure:
+    """Laggard (long) vs leader (short) P&L by pair: who paid whom?"""
+    title = "Where did pair P&L come from — laggard, leader, or costs?"
+    if trades is None or len(trades) == 0 or "long_pnl" not in trades:
+        return empty_fig(title, "No closed pair trades yet.")
+    grouped = trades.groupby("pair")[["long_pnl", "short_pnl"]].sum()
+    grouped = grouped.reindex(
+        grouped.sum(axis=1).sort_values(ascending=False).index)
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=grouped.index, y=grouped["long_pnl"],
+                         name="long laggard P&L", marker_color=BLUE))
+    fig.add_trace(go.Bar(x=grouped.index, y=grouped["short_pnl"],
+                         name="short leader P&L (incl. borrow)",
+                         marker_color=VERMILLION))
+    fig.update_layout(barmode="relative")
+    fig.update_yaxes(title_text="P&L ($)")
+    return _base(fig, title, height=440)

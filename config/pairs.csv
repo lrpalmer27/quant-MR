@@ -1,0 +1,31 @@
+group,ticker_a,ticker_b,shared_driver,key_difference,anchor_metrics,structural_break_risk,mode
+Beverages,KO,PEP,Carbonated drinks; pricing power; global distribution,PEP has large snacks (Frito-Lay); KO purer beverage concentrate,FCF yield; EV/EBIT; dividend growth; organic volume/price,Medium: business mix drift,Long-only laggard + neutral test
+Beverages,KO,KDP,Beverages; coffee pods for KDP,KDP leverage and coffee exposure,FCF yield; net debt/EBITDA; dividend cover,Medium,Long-only laggard
+Household/personal,PG,CL,Branded household/personal staples; pricing power,PG broader categories; CL oral care/pet,ROIC; gross margin; FCF yield,Low-medium,Long-only laggard + neutral test
+Household/personal,PG,KMB,Household paper/personal care brands,KMB pulp/input exposure,FCF yield; dividend growth; margin,Low-medium,Long-only laggard
+Household/personal,CL,CHD,Household brands; Church & Dwight smaller/faster,Size and category mix,ROIC; organic growth; FCF yield,Medium,Long-only laggard
+Packaged food,GIS,MDLZ,Cereal/packaged food; pet for GIS,Growth and portfolio mix,FCF yield; dividend cover; volume trend,Medium: value-trap risk,"Long-only laggard, quality gate strict"
+Snacks/confectionery,HSY,MDLZ,Chocolate/snacks; cocoa input,MDLZ global biscuits; HSY US cocoa exposure,Gross margin; pricing vs volume; FCF yield,Medium: cocoa cycle,Long-only laggard
+Tobacco/nicotine,MO,PM,Nicotine pricing power; high FCF conversion,PM international + smoke-free growth; MO US declining volumes,FCF yield; dividend cover; volume decline rate,Medium: regulation/product shift,Long-only laggard + neutral test
+Discount retail,WMT,COST,Scale retail; grocery mix; membership vs supercenter,"COST membership model, higher growth, much higher multiple",Same-store sales; membership/e-comm growth; FCF yield; P/E spread z,High: structural valuation gap,Watch: ratio mean reversion may be a trap
+Discount retail,WMT,TGT,US big-box general merchandise + grocery,TGT discretionary mix higher; WMT grocery/e-comm scale,Comp sales; gross margin; FCF yield,Medium-high: share shift,Long-only laggard
+Dollar retail,DG,DLTR,Dollar stores; low-income consumer,DG rural footprint; DLTR Family Dollar history,Comp sales; shrink; FCF yield; leverage,High: execution/shrink,Long-only only if quality gate passes
+Grocery,KR,ACI,US grocery; fuel/pharmacy,ACI merger/regulatory overhang history,FCF yield; identical sales; net debt/EBITDA,Medium,Long-only laggard
+Canadian grocery,L.TO,MRU.TO,Canadian grocery + pharmacy (Loblaw),MRU Quebec strength; L scale/Shoppers,Same-store sales; FCF yield; dividend growth,Low-medium,Long-only laggard + neutral test
+Home improvement,HD,LOW,US housing repair/remodel; pro vs DIY,HD pro mix stronger,Comp sales; operating margin; ROIC; FCF yield,Low-medium,Long-only laggard + neutral test
+Auto parts retail,AZO,ORLY,Auto parts; DIY + commercial; buyback compounders,Commercial mix and growth,ROIC; comp sales; FCF/share growth,Low,Long-only laggard + neutral test
+Fast food franchisors,MCD,YUM,Franchised QSR royalties; global unit growth,YUM multi-brand; MCD scale/real estate,Royalty growth; FCF yield; net unit growth; leverage,Low-medium,Long-only laggard + neutral test
+Fast food franchisors,DPZ,YUM,Franchised QSR; delivery/pizza vs multi-brand,DPZ concentration,Same-store sales; FCF yield; leverage,Medium,Long-only laggard
+Waste,WM,RSG,Landfill/collection pricing; route density,Size and recycling mix,Price/volume; FCF yield; ROIC,Low,Long-only laggard + neutral test
+Rails,UNP,CSX,US freight rail; pricing; OR discipline,Network geography/commodity mix,Operating ratio; volume; FCF yield,Low-medium,Long-only laggard + neutral test
+Canadian rails,CP.TO,CNR.TO,North American freight rail,CPKC Mexico/US growth vs CN network,Operating ratio; RTM growth; FCF yield,Medium: merger integration,Long-only laggard
+Payments tolls,V,MA,Card network toll; cross-border volume,MA slightly higher growth/multiple historically,Volume growth; operating margin; FCF yield,Low,Long-only laggard + neutral test
+Insurance brokers,MRSH,AON,Insurance brokerage; fiduciary/consulting,Mix and M&A,Organic growth; margin; FCF yield,Low-medium,Long-only laggard
+P&C insurance,PGR,TRV,Auto/personal + commercial insurance,PGR direct auto growth engine; TRV commercial,Combined ratio; policies in force; BV growth,Medium: underwriting cycle,Long-only laggard
+Pharma value,ABBV,PFE,Large pharma cash flow; dividend,Patent cliffs and pipeline quality differ sharply,FCF yield; dividend cover; pipeline replacement,High: patent cliff,Long-only only with fundamental veto
+Medtech,SYK,ZBH,Orthopedics/medtech procedures,SYK broader/faster; ZBH dental/ortho,Organic growth; margin; FCF yield,Medium,Long-only laggard
+Industrial distribution,FAST,GWW,Industrial MRO distribution; vending/branch models,FAST manufacturing exposure; GWW mix,Sales growth; operating margin; ROIC,Low-medium,Long-only laggard + neutral test
+Paint/coatings,SHW,PPG,Paint/coatings; housing + industrial,SHW retail paint stores; PPG industrial/aero,Volume/price; margin; FCF yield,Medium,Long-only laggard
+Canadian banks,RY.TO,TD.TO,Canadian banking; wealth/capital markets,TD US exposure/regulatory issues; RY capital markets,ROE; CET1; dividend yield; P/B spread,Medium: idiosyncratic regulatory,Long-only laggard
+Pipelines,ENB.TO,TRP.TO,Contracted/regulated pipeline cash flow,Commodity/volume exposure mix,DCF/share growth; dividend cover; leverage,Low-medium,Long-only laggard (slow sleeve)
+Utilities,FTS.TO,EMA.TO,Regulated utility rate base,Geography and growth capex,EPS/dividend growth; payout; P/E spread,Low,Long-only laggard (slow sleeve)
