@@ -151,6 +151,24 @@ dipbuyer costs --set spread_slippage_bps_per_leg_side=7 \
   5 bps/leg/side, 50 bps/year borrow, no commission/FX. Stress is
   10 bps + 200 bps borrow and is sensitivity, not adoption evidence.
 
+## Hurdle search — can we beat the S&P 500 by 5%?
+
+Adoption hurdle (`config/hurdle.yaml`): **excess CAGR >= +5pp/year vs
+S&P 500 total return, after costs, out-of-sample**, vs do-nothing
+(100% SPY). `dipbuyer search` recursively refines picks and buy/sell
+levels (pair sets, entry/exit/break z, time stop, gates, sizing,
+SPY-core overlay vs plain vs neutral, dip thresholds, regime) by
+coordinate descent. Selection uses train 2010-2019 + validate
+2020-2022 only; the 2023-latest test fold stays locked until <=5
+finalists are chosen. Every trial is logged. Method, results table,
+and verdict: [docs/SEARCH.md](docs/SEARCH.md); app page
+"Can we beat the S&P by 5%?".
+
+```bash
+dipbuyer search --rounds 4 --offline
+```
+
+
 ## How the pieces fit together
 
 ```

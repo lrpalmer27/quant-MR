@@ -1,0 +1,541 @@
+{
+ "hurdle_pp": 5.0,
+ "trials_evaluated": 968,
+ "starts": [
+  "pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off",
+  "both/plain pairs=all75 z 1.75->1 time40 break0 corr>0.4 hl5-60 conf=0 max10x10% tilt<=100% dipRSI10/z-2/mom0 regime=off",
+  "pairs/overlay pairs=tracked42 z 2->1 time20 break4.5 corr>0.4 hl10-120 conf=0 max5x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off",
+  "both/overlay pairs=prereg30 z 2->1 time40 break4.5 corr>0.3 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1/mom1 regime=off",
+  "pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash",
+  "pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off",
+  "pairs/overlay pairs=tracked42 z 2->1 time20 break4.5 corr>0.4 hl10-120 conf=0 max5x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off",
+  "pairs/overlay pairs=tracked42 z 2->0.5 time60 break4 corr>0.4 hl10-60 conf=0 max10x15% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash"
+ ],
+ "finalists": [
+  {
+   "config": {
+    "pair_set": "tracked42",
+    "sleeve": "pairs",
+    "mode": "overlay",
+    "entry_z": 2.25,
+    "exit_z": 0.75,
+    "time_stop": 60,
+    "break_z": 4.0,
+    "corr_min": 0.4,
+    "hl_min": 10.0,
+    "hl_max": 60.0,
+    "confirmation": false,
+    "max_positions": 10,
+    "weight": 0.33,
+    "overlay_frac": 1.0,
+    "dip_rsi": 10.0,
+    "dip_z": -1.5,
+    "dip_momentum": true,
+    "regime": "off"
+   },
+   "describe": "pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off",
+   "config_hash": "c9c9502fdd16790c",
+   "train": {
+    "cagr": 0.2925832175305194,
+    "spy_cagr": 0.13322118471041589,
+    "excess_pp": 15.936203282010354,
+    "max_dd": -0.2099131158973273,
+    "spy_max_dd": -0.2014990679087323,
+    "sharpe": 1.725201016908986,
+    "trades": 156.0
+   },
+   "validate": {
+    "cagr": 0.24490639867773645,
+    "spy_cagr": 0.07273967748636201,
+    "excess_pp": 17.216672119137442,
+    "max_dd": -0.25365945263117484,
+    "spy_max_dd": -0.3204896907303727,
+    "sharpe": 0.9948606477166184,
+    "trades": 57.0
+   },
+   "test": {
+    "cagr": 0.09609166039496886,
+    "spy_cagr": 0.18633081091992154,
+    "excess_pp": -9.02391505249527,
+    "max_dd": -0.1827322242540661,
+    "spy_max_dd": -0.1976623826753131,
+    "sharpe": 0.6591227952793398,
+    "trades": 57.0
+   },
+   "validate_excess_cost_x2": 15.662327200736147,
+   "validate_excess_cost_x3": 14.126883865664519,
+   "plateau_validate_excess_pp": [
+    3.3969036049080303,
+    12.778496589902355,
+    11.778813425709567,
+    19.860022776432018,
+    17.652694538781688,
+    20.41443673157264,
+    17.216672119137442,
+    17.216672119137442,
+    6.160024774659112
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.23853103227705796,
+     "spy_cagr": 0.12847261218744843,
+     "excess_pp": 11.005842008960954,
+     "max_dd": -0.1417039301360612
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.38559494592914145,
+     "spy_cagr": 0.14709260613931652,
+     "excess_pp": 23.850233978982494,
+     "max_dd": -0.2099131158973273
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.24490639867773645,
+     "spy_cagr": 0.07273967748636201,
+     "excess_pp": 17.216672119137442,
+     "max_dd": -0.25365945263117484
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.09609166039496886,
+     "spy_cagr": 0.18633081091992154,
+     "excess_pp": -9.02391505249527,
+     "max_dd": -0.1827322242540661
+    }
+   ],
+   "trades_total": 270,
+   "total_cost_frac": 0.1792329645597573,
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": false
+  },
+  {
+   "config": {
+    "pair_set": "tracked42",
+    "sleeve": "pairs",
+    "mode": "overlay",
+    "entry_z": 2.25,
+    "exit_z": 1.0,
+    "time_stop": 60,
+    "break_z": 0.0,
+    "corr_min": 0.4,
+    "hl_min": 10.0,
+    "hl_max": 120.0,
+    "confirmation": false,
+    "max_positions": 10,
+    "weight": 0.33,
+    "overlay_frac": 1.0,
+    "dip_rsi": 10.0,
+    "dip_z": -1.5,
+    "dip_momentum": true,
+    "regime": "core_cash"
+   },
+   "describe": "pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash",
+   "config_hash": "9f3f70b2ddcff819",
+   "train": {
+    "cagr": 0.278150199869835,
+    "spy_cagr": 0.13322118471041589,
+    "excess_pp": 14.492901515941913,
+    "max_dd": -0.2580873169638914,
+    "spy_max_dd": -0.2014990679087323,
+    "sharpe": 1.7339116523602278,
+    "trades": 172.0
+   },
+   "validate": {
+    "cagr": 0.2838448196963521,
+    "spy_cagr": 0.07273967748636201,
+    "excess_pp": 21.11051422099901,
+    "max_dd": -0.22516348065180325,
+    "spy_max_dd": -0.3204896907303727,
+    "sharpe": 1.2641945938977943,
+    "trades": 56.0
+   },
+   "test": {
+    "cagr": 0.08849043436303616,
+    "spy_cagr": 0.18633081091992154,
+    "excess_pp": -9.784037655688538,
+    "max_dd": -0.18544372088119365,
+    "spy_max_dd": -0.1976623826753131,
+    "sharpe": 0.6310853288537458,
+    "trades": 59.0
+   },
+   "validate_excess_cost_x2": 19.53416035442812,
+   "validate_excess_cost_x3": 17.976648541651706,
+   "plateau_validate_excess_pp": [
+    6.102865355226883,
+    0.7920814167311718,
+    8.38126496682461,
+    -1.003485822373018,
+    13.392835187854635,
+    21.11051422099901,
+    21.11051422099901,
+    7.573427590939841
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.2222019932178907,
+     "spy_cagr": 0.12847261218744843,
+     "excess_pp": 9.372938103044227,
+     "max_dd": -0.2580873169638914
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.37634569596600054,
+     "spy_cagr": 0.14709260613931652,
+     "excess_pp": 22.9253089826684,
+     "max_dd": -0.10423643240484659
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.2838448196963521,
+     "spy_cagr": 0.07273967748636201,
+     "excess_pp": 21.11051422099901,
+     "max_dd": -0.22516348065180325
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.08849043436303616,
+     "spy_cagr": 0.18633081091992154,
+     "excess_pp": -9.784037655688538,
+     "max_dd": -0.18544372088119365
+    }
+   ],
+   "trades_total": 287,
+   "total_cost_frac": 0.190380564298814,
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": false
+  },
+  {
+   "config": {
+    "pair_set": "tracked42",
+    "sleeve": "pairs",
+    "mode": "overlay",
+    "entry_z": 2.25,
+    "exit_z": 0.75,
+    "time_stop": 60,
+    "break_z": 4.0,
+    "corr_min": 0.4,
+    "hl_min": 10.0,
+    "hl_max": 60.0,
+    "confirmation": false,
+    "max_positions": 10,
+    "weight": 0.33,
+    "overlay_frac": 1.0,
+    "dip_rsi": 10.0,
+    "dip_z": -1.5,
+    "dip_momentum": true,
+    "regime": "core_cash"
+   },
+   "describe": "pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash",
+   "config_hash": "bfdd2b28f6b01ad2",
+   "train": {
+    "cagr": 0.3006705763845521,
+    "spy_cagr": 0.13322118471041589,
+    "excess_pp": 16.74493916741362,
+    "max_dd": -0.14127760858322058,
+    "spy_max_dd": -0.2014990679087323,
+    "sharpe": 1.7976071390194939,
+    "trades": 157.0
+   },
+   "validate": {
+    "cagr": 0.22068342284304387,
+    "spy_cagr": 0.07273967748636201,
+    "excess_pp": 14.794374535668187,
+    "max_dd": -0.25029548069512053,
+    "spy_max_dd": -0.3204896907303727,
+    "sharpe": 0.9378163928723343,
+    "trades": 53.0
+   },
+   "test": {
+    "cagr": 0.016578482035575437,
+    "spy_cagr": 0.18633081091992154,
+    "excess_pp": -16.97523288843461,
+    "max_dd": -0.19742092555385204,
+    "spy_max_dd": -0.1976623826753131,
+    "sharpe": 0.1822047193759726,
+    "trades": 58.0
+   },
+   "validate_excess_cost_x2": 13.37630783591095,
+   "validate_excess_cost_x3": 11.974253142002311,
+   "plateau_validate_excess_pp": [
+    5.034461049980532,
+    13.609833413574336,
+    10.97893871992257,
+    20.649998348083276,
+    16.396407840345304,
+    18.180510717813327,
+    14.794374535668187,
+    14.794374535668187,
+    9.972340909016575
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.23551929006759087,
+     "spy_cagr": 0.12847261218744843,
+     "excess_pp": 10.704667788014245,
+     "max_dd": -0.14127760858322058
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.4123157228838674,
+     "spy_cagr": 0.14709260613931652,
+     "excess_pp": 26.52231167445509,
+     "max_dd": -0.12832877602226944
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.22068342284304387,
+     "spy_cagr": 0.07273967748636201,
+     "excess_pp": 14.794374535668187,
+     "max_dd": -0.25029548069512053
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.016578482035575437,
+     "spy_cagr": 0.18633081091992154,
+     "excess_pp": -16.97523288843461,
+     "max_dd": -0.19742092555385204
+    }
+   ],
+   "trades_total": 268,
+   "total_cost_frac": 0.17796094527228387,
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": false
+  },
+  {
+   "config": {
+    "pair_set": "tracked42",
+    "sleeve": "pairs",
+    "mode": "overlay",
+    "entry_z": 2.25,
+    "exit_z": 1.0,
+    "time_stop": 60,
+    "break_z": 0.0,
+    "corr_min": 0.4,
+    "hl_min": 10.0,
+    "hl_max": 120.0,
+    "confirmation": false,
+    "max_positions": 10,
+    "weight": 0.33,
+    "overlay_frac": 1.0,
+    "dip_rsi": 10.0,
+    "dip_z": -1.5,
+    "dip_momentum": true,
+    "regime": "off"
+   },
+   "describe": "pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off",
+   "config_hash": "d40e3e8e09ea125f",
+   "train": {
+    "cagr": 0.27733090493667967,
+    "spy_cagr": 0.13322118471041589,
+    "excess_pp": 14.410972022626378,
+    "max_dd": -0.2598820794264105,
+    "spy_max_dd": -0.2014990679087323,
+    "sharpe": 1.6669319221538887,
+    "trades": 172.0
+   },
+   "validate": {
+    "cagr": 0.276740195581902,
+    "spy_cagr": 0.07273967748636201,
+    "excess_pp": 20.400051809554,
+    "max_dd": -0.23478113429757996,
+    "spy_max_dd": -0.3204896907303727,
+    "sharpe": 1.2043506696113735,
+    "trades": 56.0
+   },
+   "test": {
+    "cagr": 0.09326914406664333,
+    "spy_cagr": 0.18633081091992154,
+    "excess_pp": -9.30616668532782,
+    "max_dd": -0.18541197785281083,
+    "spy_max_dd": -0.1976623826753131,
+    "sharpe": 0.6478386506689633,
+    "trades": 59.0
+   },
+   "validate_excess_cost_x2": 18.83214345326172,
+   "validate_excess_cost_x3": 17.28297953317659,
+   "plateau_validate_excess_pp": [
+    6.894048878542258,
+    -1.3313599609862559,
+    8.700441333827126,
+    8.119080111109046,
+    13.041998245506514,
+    20.400051809554,
+    20.400051809554,
+    4.012256406845571
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.22810474271010306,
+     "spy_cagr": 0.12847261218744843,
+     "excess_pp": 9.963213052265463,
+     "max_dd": -0.2598820794264105
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.3643184576332845,
+     "spy_cagr": 0.14709260613931652,
+     "excess_pp": 21.7225851493968,
+     "max_dd": -0.12816265496716284
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.276740195581902,
+     "spy_cagr": 0.07273967748636201,
+     "excess_pp": 20.400051809554,
+     "max_dd": -0.23478113429757996
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.09326914406664333,
+     "spy_cagr": 0.18633081091992154,
+     "excess_pp": -9.30616668532782,
+     "max_dd": -0.18541197785281083
+    }
+   ],
+   "trades_total": 287,
+   "total_cost_frac": 0.19036641585802452,
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": false
+  },
+  {
+   "config": {
+    "pair_set": "prereg30",
+    "sleeve": "both",
+    "mode": "overlay",
+    "entry_z": 2.0,
+    "exit_z": 1.0,
+    "time_stop": 40,
+    "break_z": 4.5,
+    "corr_min": 0.3,
+    "hl_min": 10.0,
+    "hl_max": 120.0,
+    "confirmation": false,
+    "max_positions": 10,
+    "weight": 0.33,
+    "overlay_frac": 1.0,
+    "dip_rsi": 10.0,
+    "dip_z": -1.0,
+    "dip_momentum": true,
+    "regime": "off"
+   },
+   "describe": "both/overlay pairs=prereg30 z 2->1 time40 break4.5 corr>0.3 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1/mom1 regime=off",
+   "config_hash": "169cb4a2a1324ef2",
+   "train": {
+    "cagr": 0.27741425216808,
+    "spy_cagr": 0.13322118471041589,
+    "excess_pp": 14.419306745766413,
+    "max_dd": -0.16334611657037612,
+    "spy_max_dd": -0.2014990679087323,
+    "sharpe": 1.7852703892021629,
+    "trades": 419.0
+   },
+   "validate": {
+    "cagr": 0.26439991805264906,
+    "spy_cagr": 0.07273967748636201,
+    "excess_pp": 19.166024056628707,
+    "max_dd": -0.2556070027826024,
+    "spy_max_dd": -0.3204896907303727,
+    "sharpe": 1.1493536823631478,
+    "trades": 125.0
+   },
+   "test": {
+    "cagr": 0.09613134984773453,
+    "spy_cagr": 0.18633081091992154,
+    "excess_pp": -9.0199461072187,
+    "max_dd": -0.1942166435956456,
+    "spy_max_dd": -0.1976623826753131,
+    "sharpe": 0.665707614473316,
+    "trades": 124.0
+   },
+   "validate_excess_cost_x2": 15.740276969693445,
+   "validate_excess_cost_x3": 12.406258715871598,
+   "plateau_validate_excess_pp": [
+    10.162897275852757,
+    13.055545524436084,
+    17.2163364200445,
+    19.972176587979007,
+    17.404739349820698,
+    16.4632583392623,
+    19.166024056628707,
+    19.166024056628707,
+    6.807419733625597
+   ],
+   "regimes": [
+    {
+     "regime": "2010-15",
+     "cagr": 0.2796429893844459,
+     "spy_cagr": 0.12847261218744843,
+     "excess_pp": 15.117037719699745,
+     "max_dd": -0.11410730057857332
+    },
+    {
+     "regime": "2016-19",
+     "cagr": 0.2816134295213861,
+     "spy_cagr": 0.14709260613931652,
+     "excess_pp": 13.45208233820696,
+     "max_dd": -0.16334611657037612
+    },
+    {
+     "regime": "2020-22",
+     "cagr": 0.26439991805264906,
+     "spy_cagr": 0.07273967748636201,
+     "excess_pp": 19.166024056628707,
+     "max_dd": -0.2556070027826024
+    },
+    {
+     "regime": "2023-latest",
+     "cagr": 0.09613134984773453,
+     "spy_cagr": 0.18633081091992154,
+     "excess_pp": -9.0199461072187,
+     "max_dd": -0.1942166435956456
+    }
+   ],
+   "trades_total": 668,
+   "total_cost_frac": 0.4420064122708446,
+   "clears_hurdle_validate": true,
+   "clears_hurdle_test": false
+  }
+ ],
+ "placebo_best": {
+  "draws": 100,
+  "median_validate_excess_pp": 1.8737338345990118,
+  "p95_validate_excess_pp": 13.682545659640049,
+  "actual_validate_excess_pp": 17.216672119137442,
+  "percentile": 98.0
+ },
+ "do_nothing_spy": {
+  "train": {
+   "cagr": 0.13322118471041589,
+   "spy_cagr": 0.13322118471041589,
+   "excess_pp": 0.0,
+   "max_dd": -0.2014990679087323,
+   "spy_max_dd": -0.2014990679087323,
+   "sharpe": 0.9414860952004732,
+   "trades": 0.0
+  },
+  "validate": {
+   "cagr": 0.07273967748636201,
+   "spy_cagr": 0.07273967748636201,
+   "excess_pp": 0.0,
+   "max_dd": -0.3204896907303727,
+   "spy_max_dd": -0.3204896907303727,
+   "sharpe": 0.4202243414670234,
+   "trades": 0.0
+  },
+  "test": {
+   "cagr": 0.18633081091992154,
+   "spy_cagr": 0.18633081091992154,
+   "excess_pp": 0.0,
+   "max_dd": -0.1976623826753131,
+   "spy_max_dd": -0.1976623826753131,
+   "sharpe": 1.1803452897349456,
+   "trades": 0.0
+  }
+ },
+ "verdict_clears": false
+}

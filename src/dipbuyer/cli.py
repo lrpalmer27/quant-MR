@@ -2,7 +2,7 @@
 
 download-data | scan | backtest | compare | watchlist | discover |
 costs | quality-screen | pairs-scan | pairs-backtest | pairs-compare |
-signals | skeptic.
+signals | skeptic | search.
 
 Thin layer over the engine. Data comes from the CSV cache; missing data is
 downloaded via yfinance unless ``--offline`` is given. The ``signals``
@@ -1038,6 +1038,54 @@ def cmd_signals_report(args: argparse.Namespace) -> int:
         print(f"\nPer-signal horizon outcomes written to {args.csv}")
     print("\nSmall samples lie: rows flagged 'small sample' are mostly "
           "noise. Judge live_forward separately from backtest.")
+def cmd_search(args: argparse.Namespace) -> int:
+    """Recursive hurdle search: can anything beat SPY by +5pp/yr OOS?"""
+    from dipbuyer.search import (
+        append_trial_ledger,
+        load_hurdle,
+        prepare_data,
+        render_search_md,
+        run_search,
+        trials_frame,
+    )
+
+    tickers: set[str] = set()
+    for fname in ("watchlist.csv", "candidate-pairs.csv"):
+        frame = pd.read_csv(args.config_dir / fname, dtype=str)
+        tickers |= set(frame["ticker_a"]) | set(frame["ticker_b"])
+    tickers.add("SPY")
+    cache = PriceCache(args.data_dir / "cache")
+    if args.offline:
+        prices = cache.load(sorted(tickers))
+        if len(prices) == 0:
+            raise SystemExit("No cached prices and --offline given.")
+    else:
+        prices = _provider(args.data_dir).get_prices(
+            sorted(tickers), date(2007, 1, 1), date.today())
+    data = prepare_data(prices, args.config_dir,
+                        cost_model=_cost_model(args),
+                        capital=args.capital)
+    hurdle = load_hurdle(args.config_dir / "hurdle.yaml")
+    result = run_search(data, rounds=args.rounds, hurdle_pp=hurdle)
+    md = render_search_md(result, data)
+    print(md)
+    if not args.no_save:
+        docs = Path("docs/SEARCH.md")
+        docs.write_text(md, encoding="utf-8")
+        summary = {k: v for k, v in result.items() if k != "trials"}
+        (args.config_dir / "search-results.json").write_text(
+            json.dumps(summary, indent=1, default=float) + "\n",
+            encoding="utf-8")
+        out_csv = args.data_dir / "reports" / "search-trials.csv"
+        out_csv.parent.mkdir(parents=True, exist_ok=True)
+        trials_frame(result["trials"]).to_csv(out_csv, index=False)
+        n = append_trial_ledger(result["trials"],
+                                args.data_dir / "trial_ledger.jsonl")
+        print(f"Saved docs/SEARCH.md, config/search-results.json, "
+              f"{out_csv}; appended {n} trials to trial ledger.")
+    return 0
+
+
 def cmd_skeptic(args: argparse.Namespace) -> int:
     """Run the Skeptic (noise/luck auditor) over one or more variants.
 
@@ -1370,6 +1418,17 @@ def build_parser() -> argparse.ArgumentParser:
     journal_arg(p)
     filter_args(p)
     p.set_defaults(func=cmd_signals_report)
+    p = sub.add_parser(
+        "search",
+        help="Recursive search: can a config beat S&P 500 by +5pp/yr OOS?")
+    p.add_argument("--rounds", type=int, default=4,
+                   help="Coordinate-descent rounds per start")
+    p.add_argument("--capital", type=float, default=1000,
+                   help="Capital for ticket example / fixed commissions")
+    p.add_argument("--offline", action="store_true", help="Use cache only")
+    p.add_argument("--no-save", action="store_true")
+    p.set_defaults(func=cmd_search)
+
     p = sub.add_parser(
         "skeptic",
         help="Noise/luck audit (shoulder demon): placebo, HAC t, plateau, "
