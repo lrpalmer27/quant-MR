@@ -104,7 +104,7 @@ ours; tear sheet is an export, not a dependency of the engine.
 
 ### Issue: Pairs / spread mean reversion (new strategy family)
 Cointegration-based pairs as a separate sleeve with its own rules and
-track record — not blended into Dip Buyer. Acceptance: own config,
+track record — not blended into Mean Reversion Buyer. Acceptance: own config,
 own backtest path, own docs page.
 
 ## Non-goals (all phases, until explicitly revisited)
