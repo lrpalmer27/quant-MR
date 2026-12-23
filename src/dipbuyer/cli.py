@@ -1232,7 +1232,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("ticket", help="Trade ticket: volume + purchase cost + break-even")
     p.add_argument("pair", help="e.g. KO/PEP")
-    p.add_argument("--capital", type=float, default=500)
+    p.add_argument("--capital", type=float, default=1000)
     p.add_argument("--weight", type=float, default=0.10)
     p.add_argument("--shares", type=float, default=None)
     p.add_argument("--price", type=float, default=None)
