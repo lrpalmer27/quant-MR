@@ -19,7 +19,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class TicketInputs:
     price: float
-    capital: float = 500.0
+    capital: float = 1000.0
     weight: float = 0.10  # fraction of capital (10% LO, 5%/leg neutral)
     shares_override: float | None = None
     side: str = "buy"  # buy | sell (short)
