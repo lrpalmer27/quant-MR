@@ -39,8 +39,19 @@ class StrategyConfig:
     min_price: float = 10.0
     # None -> use the universe default (US$20M US, C$5M TSX).
     min_dollar_volume: float | None = None
-    require_quality: bool = False  # Phase 2: fundamentals data not wired yet
-    earnings_veto: bool = False  # Phase 2: earnings calendar not wired yet
+    require_quality: bool = False  # variant G: fundamentals quality filter
+    earnings_veto: bool = False  # variant H: earnings calendar veto
+    earnings_veto_days: int = 5  # veto entries with earnings within N calendar days
+    earnings_exit_within_days: int = 1  # exit open positions this close to earnings
+
+    # Quality veto thresholds (see dipbuyer.quality). A check only applies
+    # when that field is known; unknown fields never fail a stock by
+    # themselves, but too few known checks => quality "unknown".
+    quality_min_profit_margin: float = 0.0  # profit margin must be >= this
+    quality_min_roe: float = 0.0  # return on equity must be >= this
+    quality_max_debt_to_equity: float = 3.0  # debt/equity ratio must be <= this
+    quality_require_positive_fcf: bool = True  # free cash flow must be > 0
+    quality_min_known_checks: int = 2  # fewer known checks than this => unknown
 
     # Portfolio
     max_positions: int = 10
@@ -78,6 +89,12 @@ class StrategyConfig:
             raise ValueError("sector_cap must be in (0, 1]")
         if not 0 < self.max_position_weight <= 1:
             raise ValueError("max_position_weight must be in (0, 1]")
+        if self.earnings_veto_days < 0 or self.earnings_exit_within_days < 0:
+            raise ValueError("earnings veto/exit windows must be >= 0 days")
+        if self.quality_min_known_checks < 1:
+            raise ValueError("quality_min_known_checks must be >= 1")
+        if self.quality_max_debt_to_equity < 0:
+            raise ValueError("quality_max_debt_to_equity must be >= 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

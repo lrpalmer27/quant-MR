@@ -13,9 +13,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from dipbuyer.backtest import SURVIVORSHIP_WARNING, run_backtest
+from dipbuyer.backtest import run_backtest
 from dipbuyer.config import StrategyConfig, default_config_dir, get_variant, load_variants
 from dipbuyer.data.cache import CachedProvider, PriceCache
+from dipbuyer.data.fundamentals import (
+    CachedEarningsProvider,
+    CachedFundamentalsProvider,
+)
 from dipbuyer.portfolio import regime_exposure, target_weights
 from dipbuyer.scoring import ranked_candidates, select_candidates
 from dipbuyer.signals import compute_indicator_frame, snapshot_for_date
@@ -23,6 +27,19 @@ from dipbuyer.storage import Storage
 from dipbuyer.universe import Universe, load_universe
 
 WARMUP_DAYS = 450  # calendar days of history for 200-day SMA + momentum
+
+
+def _cached_phase2_providers(data_dir: Path):
+    """Fundamentals/earnings from the local cache (empty = unknown).
+
+    Scans/backtests never fetch these live: reproducible offline runs,
+    and no future-dated snapshot can leak into a past decision.
+    Refresh with: dipbuyer download-data --universe <name>
+    """
+    return (
+        CachedFundamentalsProvider(data_dir / "fundamentals.csv"),
+        CachedEarningsProvider(data_dir / "earnings.csv"),
+    )
 
 
 def _provider(data_dir: Path) -> CachedProvider:
@@ -96,7 +113,37 @@ def cmd_download_data(args: argparse.Namespace) -> int:
         f"Downloaded/cached {len(prices)} rows for {prices['ticker'].nunique()} "
         f"tickers ({universe.name} + {universe.benchmark}) into {args.data_dir / 'cache'}"
     )
+    _download_phase2(universe, args.data_dir)
     return 0
+
+
+def _download_phase2(universe: Universe, data_dir: Path) -> None:
+    """Cache fundamentals snapshots + earnings dates (Phase 2, best effort)."""
+    from dipbuyer.data.fundamentals import (
+        fetch_earnings_yfinance,
+        fetch_fundamentals_yfinance,
+        save_earnings_csv,
+        save_fundamentals_csv,
+    )
+
+    try:
+        records, failures = fetch_fundamentals_yfinance(universe.tickers)
+        if records:
+            save_fundamentals_csv(records, data_dir / "fundamentals.csv")
+        print(
+            f"Fundamentals: cached {len(records)} snapshots "
+            f"({len(failures)} unknown) into {data_dir / 'fundamentals.csv'} "
+            f"(as_of today; usable for decisions from today on)"
+        )
+        earnings, failures = fetch_earnings_yfinance(universe.tickers)
+        if earnings:
+            save_earnings_csv(earnings, data_dir / "earnings.csv")
+        print(
+            f"Earnings: cached {len(earnings)} dates "
+            f"({len(failures)} tickers unknown) into {data_dir / 'earnings.csv'}"
+        )
+    except RuntimeError as exc:
+        print(f"Phase 2 data not downloaded: {exc}")
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
@@ -109,8 +156,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
     )
     indicators = compute_indicator_frame(prices, benchmark, config.rsi_period)
     min_dv = config.min_dollar_volume or universe.min_dollar_volume
+    fundamentals, earnings = _cached_phase2_providers(args.data_dir)
     snapshot = snapshot_for_date(
-        indicators, universe.constituents, config, min_dv, as_of=pd.Timestamp(end)
+        indicators, universe.constituents, config, min_dv, as_of=pd.Timestamp(end),
+        fundamentals_provider=fundamentals, earnings_provider=earnings,
     )
     candidates = ranked_candidates(snapshot)
     selected = select_candidates(candidates, config, slots=config.max_positions)
@@ -155,6 +204,7 @@ def _run_one_backtest(
     start = date.fromisoformat(args.start)
     end = date.fromisoformat(args.end)
     split = date.fromisoformat(args.split_date) if getattr(args, "split_date", None) else None
+    fundamentals, earnings = _cached_phase2_providers(args.data_dir)
     return run_backtest(
         prices, universe.constituents, config,
         universe_name=universe.name,
@@ -162,6 +212,7 @@ def _run_one_backtest(
         benchmark_prices=benchmark,
         min_dollar_volume=universe.min_dollar_volume,
         start=start, end=end, split_date=split,
+        fundamentals_provider=fundamentals, earnings_provider=earnings,
     )
 
 
@@ -175,7 +226,8 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     )
     result = _run_one_backtest(args, universe, config, prices, benchmark)
     print(f"Backtest {universe.name} variant {config.name}: {config.description}")
-    print(SURVIVORSHIP_WARNING)
+    for warning in result.warnings:
+        print(warning)
     _print_metrics(result.metrics)
     if result.split_metrics:
         for label, split_metrics in result.split_metrics.items():
@@ -196,13 +248,17 @@ def cmd_compare(args: argparse.Namespace) -> int:
     prices, benchmark = _load_prices(
         universe, start, end, data_dir=args.data_dir, offline=args.offline
     )
-    print(SURVIVORSHIP_WARNING)
     rows = []
+    warnings_printed: set[str] = set()
     storage = None if args.no_save else Storage(args.data_dir / "dipbuyer.db")
     for name in args.variants:
         if name not in variants:
             raise SystemExit(f"Unknown variant {name!r}. Available: {sorted(variants)}")
         result = _run_one_backtest(args, universe, variants[name], prices, benchmark)
+        for warning in result.warnings:
+            if warning not in warnings_printed:
+                print(warning)
+                warnings_printed.add(warning)
         row = {"variant": name}
         row.update(result.metrics)
         rows.append(row)
@@ -249,7 +305,8 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "backtest":
             p.add_argument("--variant", default="C")
         else:
-            p.add_argument("--variants", nargs="+", default=["A", "B", "C", "D", "E", "F"])
+            p.add_argument("--variants", nargs="+",
+                       default=["A", "B", "C", "D", "E", "F", "G", "H"])
         p.add_argument("--start", default="2015-01-01")
         p.add_argument("--end", default=str(date.today()))
         p.add_argument("--split-date", default=None,

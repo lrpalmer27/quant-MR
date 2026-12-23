@@ -6,8 +6,10 @@ percentile ranks, then selected top-down under a sector cap.
 
 Composite score (0-100):
   stretch 40%      RSI inverted, z-score inverted, 5-day return inverted
-  context 30%      6-1 momentum, distance above 200-day SMA
-                   (quality joins here in Phase 2; neutral until then)
+  context 30%      6-1 momentum, distance above 200-day SMA, and (Phase 2)
+                   fundamentals quality score when known; unknown quality
+                   is neutral (0.5), never rewarded or punished for missing
+                   data
   capitulation 15% booster count (only if the variant enables boosters)
   low-risk 15%     realized vol inverted, ATR% inverted, dollar volume
 """
@@ -46,9 +48,15 @@ def score_snapshot(snapshot: pd.DataFrame, config: StrategyConfig) -> pd.DataFra
         + percentile_rank(df["zscore20"], invert=True)
         + percentile_rank(df["ret5"], invert=True)
     ) / 3.0
-    df["context_score"] = (
-        percentile_rank(df["momentum_6_1"]) + percentile_rank(df["dist_sma200"])
-    ) / 2.0
+    context_parts = [
+        percentile_rank(df["momentum_6_1"]),
+        percentile_rank(df["dist_sma200"]),
+    ]
+    if "quality_score" in df and df["quality_score"].notna().any():
+        # Real quality component (Phase 2). percentile_rank fills unknown
+        # with neutral 0.5, so missing fundamentals neither help nor hurt.
+        context_parts.append(percentile_rank(df["quality_score"].astype(float)))
+    df["context_score"] = sum(context_parts) / len(context_parts)
     df["booster_count"] = df.apply(booster_count, axis=1)
     if config.use_boosters_in_rank:
         df["capitulation_score"] = percentile_rank(df["booster_count"].astype(float))

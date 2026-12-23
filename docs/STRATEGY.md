@@ -1,4 +1,4 @@
-# Dip Buyer v1 — the strategy in plain English
+# Dip Buyer — the strategy in plain English
 
 **One sentence:** buy good stocks after a short, sharp panic inside a
 long-term uptrend, and sell into the bounce within a few days.
@@ -44,7 +44,7 @@ stretch 40%, trend/momentum context 30%, capitulation 15%, low-risk/
 liquidity 15% (percentile ranks, composite 0–100). Top 10 max, no more
 than 30% of positions in one sector. Every candidate carries
 plain-English reasons and risk flags (high beta, very jumpy ATR%,
-earnings date unknown until Phase 2).
+quality status, earnings proximity or "earnings date unknown").
 
 **Position sizing.** Equal-risk via ATR: weight ∝ 1/ATR%, capped at 15%
 per name. Fewer candidates than slots → the rest stays in cash. If the
@@ -62,11 +62,31 @@ reversion bleeds in broad downtrends.
   Connors rules have no stop; variant E tests that. Compare C vs E and
   let the data argue.
 
+**Quality filter (variant G).** Latest point-in-time fundamentals must
+pass configurable vetoes: profit margin ≥ 0, ROE ≥ 0, debt/equity ≤ 3,
+free cash flow > 0 (defaults in variants.yaml). A check only applies
+when that field is known; too few known checks = "quality unknown",
+which G treats as not buyable but labels honestly. Quality also joins
+the ranking context score when known (unknown = neutral). Because
+yfinance fundamentals are current snapshots stamped with their fetch
+date, G is mainly a forward/paper variant until snapshots accumulate —
+past decisions never see future numbers.
+
+**Earnings veto (variant H).** No entries with earnings within 5
+calendar days (configurable), and open positions exit when earnings are
+within 1 day. Unknown earnings never veto; they're flagged. GH enables
+both guardrails.
+
+**Point-in-time constituents.** Entries only for tickers that were
+index members that day, when the constituent file has effective-date
+ranges. A held position in a since-removed ticker keeps being
+exit-managed; removal alone doesn't force a sale.
+
 **Execution honesty.** Signals use today's close, so backtest fills happen
 at **tomorrow's open**, with slippage/spread modeled per side. Buying at
 the same close that generated the signal would be look-ahead bias.
 
-## Variants A–F (config/variants.yaml)
+## Variants (config/variants.yaml)
 
 | Variant | Change vs previous | Question it answers |
 |---|---|---|
@@ -77,6 +97,9 @@ the same close that generated the signal would be look-ahead bias.
 | E | C with disaster stop **off** | What does the stop cost or save? |
 | F | C with fixed 3-day hold | Is the 5-day-SMA exit better than a clock? |
 | F_rsi | C with RSI(2) > 70 exit | Which bounce exit is best? |
+| G | C + fundamentals quality filter | Does avoiding weak businesses help? |
+| H | C + earnings veto + exit before reports | Does dodging earnings coin-flips help? |
+| GH | C + quality + earnings veto | Do both guardrails stack? |
 
 Each friend can own a variant. Judge them on expectancy per trade,
 max drawdown, Sharpe, and Rank IC — not win rate alone (mean reversion
@@ -99,3 +122,7 @@ after costs, and remember the survivorship-bias warning in the README.
 - **Sharpe / Sortino** — return per unit of volatility / downside volatility.
 - **Max drawdown** — worst peak-to-trough fall; the pain number.
 - **Expectancy** — average return per trade, wins and losses together.
+- **Quality score** — 0..1 blend of profitability, leverage, FCF, and
+  growth from point-in-time fundamentals; unknown stays unknown.
+- **Point-in-time** — a decision may only use data that existed on that
+  date. The opposite is look-ahead bias, the classic backtest lie.

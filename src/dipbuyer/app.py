@@ -1,4 +1,4 @@
-"""Streamlit dashboard (local only, no auth in Phase 1).
+"""Streamlit dashboard (local only, no auth yet).
 
 Thin UI over the engine: all logic lives in dipbuyer modules.
 Run with:  streamlit run src/dipbuyer/app.py
@@ -15,9 +15,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dipbuyer.backtest import SURVIVORSHIP_WARNING, run_backtest
+from dipbuyer.backtest import run_backtest
 from dipbuyer.config import default_config_dir, load_variants
 from dipbuyer.data.cache import PriceCache
+from dipbuyer.data.fundamentals import (
+    CachedEarningsProvider,
+    CachedFundamentalsProvider,
+)
 from dipbuyer.metrics import drawdown_series
 from dipbuyer.portfolio import regime_exposure, target_weights
 from dipbuyer.scoring import ranked_candidates, select_candidates
@@ -57,6 +61,14 @@ then sell into the bounce a few days later.
   whether you can actually stick with a strategy.
 - **Rank IC** — did higher-scored candidates actually do better over the
   next 5 days? Near 0 means the ranking adds nothing.
+- **Quality filter (variant G)** — profitable, not over-levered, positive
+  free cash flow, from point-in-time fundamentals. Unknown quality is
+  shown as unknown and is not buyable under G.
+- **Earnings veto (variant H)** — no entries within 5 days of earnings,
+  and open positions exit before the report. A drop into earnings is a
+  coin flip, not a dip.
+- **Point-in-time constituents** — backtests only enter tickers that were
+  index members that day, when the constituent file has effective dates.
 
 ### Exit rules
 Sell on the first of: close back above the 5-day average, RSI(2) recovered
@@ -64,9 +76,11 @@ above 70, 5 trading days held, or the disaster stop. Short holds only —
 if it hasn't bounced in a week, the thesis was wrong.
 
 ### Honest warnings
-Backtests use today's index constituents (survivorship bias), free Yahoo
-data, and modeled costs. Short holds mean spreads and taxes matter.
-Research/paper only — not financial advice.
+Backtests warn about survivorship bias unless the constituent file has
+point-in-time coverage for the window. Fundamentals are current snapshots
+stamped with their fetch date, so variant G history is mostly "unknown"
+until snapshots accumulate. Free Yahoo data, modeled costs, short holds
+mean spreads and taxes matter. Research/paper only — not financial advice.
 """
 
 
@@ -98,7 +112,11 @@ def scanner_page() -> None:
         return
     indicators = compute_indicator_frame(prices, benchmark, config.rsi_period)
     min_dv = config.min_dollar_volume or universe.min_dollar_volume
-    snapshot = snapshot_for_date(indicators, universe.constituents, config, min_dv)
+    snapshot = snapshot_for_date(
+        indicators, universe.constituents, config, min_dv,
+        fundamentals_provider=CachedFundamentalsProvider(DATA_DIR / "fundamentals.csv"),
+        earnings_provider=CachedEarningsProvider(DATA_DIR / "earnings.csv"),
+    )
     candidates = ranked_candidates(snapshot)
     selected = select_candidates(candidates, config, slots=config.max_positions)
     bench_close = (
@@ -129,7 +147,6 @@ def scanner_page() -> None:
 
 def backtest_page() -> None:
     st.header("Backtest")
-    st.caption(SURVIVORSHIP_WARNING)
     universe_name = st.selectbox("Universe", ["sp500", "nasdaq100", "us", "tsx"], key="bt_u")
     variants = load_variants(CONFIG_DIR / "variants.yaml")
     variant_name = st.selectbox("Variant", list(variants), index=list(variants).index("C"),
@@ -151,7 +168,11 @@ def backtest_page() -> None:
         universe_name=universe.name, benchmark_ticker=universe.benchmark,
         benchmark_prices=benchmark, min_dollar_volume=universe.min_dollar_volume,
         start=start, end=end,
+        fundamentals_provider=CachedFundamentalsProvider(DATA_DIR / "fundamentals.csv"),
+        earnings_provider=CachedEarningsProvider(DATA_DIR / "earnings.csv"),
     )
+    for warning in result.warnings:
+        st.caption(warning)
     equity = result.equity.set_index("date")
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=equity.index, y=equity["equity"], name=f"Variant {variant_name}"))

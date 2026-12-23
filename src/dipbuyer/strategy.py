@@ -18,6 +18,8 @@ def passes_filters(
 ) -> tuple[bool, list[str]]:
     """Universe filters. Returns (passed, reasons_it_failed)."""
     failures: list[str] = []
+    if "in_universe" in row and not bool(row.get("in_universe")):
+        failures.append("not an index member on this date (point-in-time constituents)")
     close = row.get("close")
     if pd.isna(close) or close <= config.min_price:
         failures.append(f"price <= ${config.min_price:g}")
@@ -33,9 +35,23 @@ def passes_filters(
         if pd.isna(mom) or mom <= 0:
             failures.append("6-1 momentum not positive")
     if config.require_quality:
-        # Phase 2: no fundamentals provider yet, so quality is unknown and
-        # the filter cannot pass. Never fabricate a quality score.
-        failures.append("quality unknown (Phase 2 data not wired)")
+        status = str(row.get("quality_status") or "unknown")
+        if status == "fail":
+            reasons = str(row.get("quality_reasons") or "quality filter failed")
+            failures.append(f"quality filter failed: {reasons}")
+        elif status != "pass":
+            # Unknown is not "bad", but variant G does not buy what it
+            # cannot check. Never fabricate a quality score.
+            failures.append("quality unknown (no point-in-time fundamentals)")
+    if config.earnings_veto:
+        days = row.get("earnings_days")
+        if pd.notna(days) and 0 <= float(days) <= config.earnings_veto_days:
+            when = row.get("next_earnings_date") or "soon"
+            failures.append(
+                f"earnings in {int(float(days))}d ({when}) within "
+                f"{config.earnings_veto_days}d veto window"
+            )
+        # Unknown earnings never veto; the snapshot flags it explicitly.
     return (len(failures) == 0, failures)
 
 
@@ -76,9 +92,14 @@ def exit_reason(
 ) -> str | None:
     """Why to exit at today's close, or None to keep holding.
 
-    Order: disaster stop first (capital protection), then the variant's
+    Order: disaster stop first (capital protection), then the earnings
+    exit (variant H: be out before the report), then the variant's
     bounce exit, then the time stop. ``hold_days`` is trading days since
-    the fill date.
+    the fill date. The earnings exit fires when earnings are within
+    ``earnings_exit_within_days`` calendar days of the decision close;
+    the fill is next open, so with the default of 1 we sell the morning
+    of/before the report at the latest. Unknown earnings never force
+    an exit.
     """
     close = row.get("close")
     if pd.notna(close) and config.disaster_stop_mode == "pct":
@@ -87,6 +108,11 @@ def exit_reason(
     if pd.notna(close) and config.disaster_stop_mode == "atr":
         if pd.notna(entry_atr) and close <= entry_price - config.disaster_atr_mult * entry_atr:
             return "disaster_stop_atr"
+
+    if config.earnings_veto:
+        days = row.get("earnings_days")
+        if pd.notna(days) and 0 <= float(days) <= config.earnings_exit_within_days:
+            return "earnings_exit"
 
     if config.exit_mode == "sma5":
         sma5 = row.get("sma5")

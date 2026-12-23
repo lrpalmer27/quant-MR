@@ -35,6 +35,13 @@ SURVIVORSHIP_WARNING = (
     "not expected returns."
 )
 
+PIT_CONSTITUENTS_NOTE = (
+    "Point-in-time constituents: entries only for tickers that were index "
+    "members on each date (effective-date ranges cover this window), so "
+    "the survivorship warning does not apply. This certifies the file's "
+    "dated membership, not that no removed ticker was omitted entirely."
+)
+
 TRADE_COLUMNS = [
     "ticker", "sector", "entry_signal_date", "entry_date", "entry_price",
     "exit_signal_date", "exit_date", "exit_price", "shares", "weight",
@@ -97,8 +104,19 @@ def run_backtest(
     start: date | None = None,
     end: date | None = None,
     split_date: date | None = None,
+    fundamentals_provider=None,
+    earnings_provider=None,
 ) -> BacktestResult:
-    """Run one variant over one universe. Prices may include warm-up history."""
+    """Run one variant over one universe. Prices may include warm-up history.
+
+    Constituents may carry point-in-time effective-date ranges: entries
+    only happen for tickers that were members that day, while a held
+    position in a since-removed ticker keeps being exit-managed (and is
+    liquidated at the end like any other) — removal alone does not force
+    a sale, which matches how index deletion usually plays out for a
+    holder. Fundamentals/earnings providers are queried as of each
+    decision date, so future-dated data cannot leak into past decisions.
+    """
     prices = normalize_prices(prices)
     if len(prices) == 0:
         raise ValueError("No price data supplied to backtest")
@@ -228,7 +246,11 @@ def run_backtest(
             break  # no next open to fill on; liquidation happens below
 
         # --- 3. Evaluate exits and entries at today's close.
-        snapshot = snapshot_for_date(indicators, constituents, config, min_dv, as_of=day)
+        snapshot = snapshot_for_date(
+            indicators, constituents, config, min_dv, as_of=day,
+            fundamentals_provider=fundamentals_provider,
+            earnings_provider=earnings_provider,
+        )
         rows_by_ticker = {row["ticker"]: row for _, row in snapshot.iterrows()}
 
         exiting: set[str] = set()
@@ -356,6 +378,26 @@ def run_backtest(
                 if equity_df["benchmark_equity"].notna().any() else None,
             )
 
+    from dipbuyer.universe import pit_coverage
+
+    window_start = trade_dates[0].date()
+    window_end = trade_dates[-1].date()
+    warnings = (
+        [PIT_CONSTITUENTS_NOTE]
+        if pit_coverage(constituents, window_start, window_end)
+        else [SURVIVORSHIP_WARNING]
+    )
+    if config.require_quality and fundamentals_provider is None:
+        warnings.append(
+            "Variant requires quality but no fundamentals provider was "
+            "supplied: quality is unknown everywhere, so expect no entries."
+        )
+    if config.earnings_veto and earnings_provider is None:
+        warnings.append(
+            "Variant enables the earnings veto but no earnings provider "
+            "was supplied: earnings are unknown, so the veto never fires."
+        )
+
     return BacktestResult(
         config=config,
         universe_name=universe_name,
@@ -363,6 +405,6 @@ def run_backtest(
         equity=equity_df.reset_index(),
         trades=trades_df,
         metrics=metrics,
-        warnings=[SURVIVORSHIP_WARNING],
+        warnings=warnings,
         split_metrics=split_metrics,
     )

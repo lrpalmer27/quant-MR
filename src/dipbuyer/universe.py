@@ -1,17 +1,31 @@
-"""Universe (index constituent) loading.
+"""Universe (index constituent) loading, point-in-time aware.
 
-Constituent CSVs live in ``config/universes/`` with columns:
-``ticker, name, sector, exchange, currency, as_of``.
+Constituent CSVs live in ``config/universes/`` with columns::
 
-The shipped lists are small *seeds*, not full index constituents — refresh
-them before real use (see README). The ``as_of`` column exists so
-point-in-time constituent lists can be added later; backtesting with
-today's constituents creates survivorship bias and the CLI warns about it.
+    ticker, name, sector, exchange, currency, as_of,
+    effective_from, effective_to
+
+``effective_from`` / ``effective_to`` (Phase 2) say when a ticker was a
+member of the index: both dates inclusive, blank = open-ended. The same
+ticker may appear on several rows for separate membership periods.
+Old CSVs without the effective columns still load (blank = always a
+member), but they carry no point-in-time information.
+
+Why this matters: backtesting history with *today's* constituent list
+creates survivorship bias — companies that failed or were removed are
+missing, flattering results. With effective-date ranges, the backtester
+only enters tickers that were members on that date, including ones
+later removed. ``pit_coverage`` decides whether the survivorship
+warning can honestly be dropped for a given backtest window.
+
+The shipped lists are small *seeds*, not full index constituents —
+refresh them before real use (see README).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -38,6 +52,71 @@ DEFAULT_MIN_DOLLAR_VOLUME = {
 }
 
 REQUIRED_COLUMNS = ["ticker", "name", "sector", "exchange", "currency", "as_of"]
+EFFECTIVE_COLUMNS = ["effective_from", "effective_to"]
+ALL_COLUMNS = REQUIRED_COLUMNS + EFFECTIVE_COLUMNS
+
+
+def _parse_day(value: object) -> date | None:
+    text = str(value or "").strip()
+    if not text or text.lower() in {"nan", "nat", "none"}:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def normalize_constituents(df: pd.DataFrame) -> pd.DataFrame:
+    """Coerce a constituent frame to the full column set (PIT columns blank
+    when absent) and drop empty tickers / exact duplicate membership rows."""
+    out = df.copy()
+    for col in ALL_COLUMNS:
+        if col not in out.columns:
+            out[col] = ""
+    out = out[ALL_COLUMNS].fillna("")
+    for col in ALL_COLUMNS:
+        out[col] = out[col].astype(str).str.strip()
+        out[col] = out[col].replace({"nan": "", "NaT": "", "None": ""})
+    out = out[out["ticker"] != ""]
+    out = out.drop_duplicates(
+        subset=["ticker", "effective_from", "effective_to"], keep="first"
+    )
+    return out.reset_index(drop=True)
+
+
+def constituents_on(constituents: pd.DataFrame, on: date) -> pd.DataFrame:
+    """Rows whose membership covers ``on`` (both bounds inclusive, blank=open)."""
+    df = normalize_constituents(constituents)
+    keep = []
+    for _, row in df.iterrows():
+        start = _parse_day(row["effective_from"])
+        end = _parse_day(row["effective_to"])
+        keep.append((start is None or start <= on) and (end is None or on <= end))
+    return df[keep].reset_index(drop=True)
+
+
+def member_tickers_on(constituents: pd.DataFrame, on: date) -> set[str]:
+    return set(constituents_on(constituents, on)["ticker"].tolist())
+
+
+def pit_coverage(constituents: pd.DataFrame, start: date, end: date) -> bool:
+    """True when membership is genuinely point-in-time for [start, end].
+
+    Conservative rule: every row must carry an ``effective_from`` date
+    (blank means "we don't know when membership started" — exactly the
+    survivorship-bias situation) and the earliest membership must begin
+    on/before the backtest start, so the member list at the start is
+    known rather than assumed. This cannot prove removed tickers weren't
+    omitted from the file entirely; it only certifies the file *claims*
+    dated membership covering the window. See README.
+    """
+    df = normalize_constituents(constituents)
+    if len(df) == 0:
+        return False
+    starts = [_parse_day(v) for v in df["effective_from"]]
+    if any(s is None for s in starts):
+        return False
+    return min(s for s in starts if s is not None) <= start <= end
 
 
 @dataclass(frozen=True)
@@ -49,7 +128,18 @@ class Universe:
 
     @property
     def tickers(self) -> list[str]:
-        return sorted(self.constituents["ticker"].astype(str).tolist())
+        """Every ticker ever in the list (incl. removed) — for downloading."""
+        return sorted(set(self.constituents["ticker"].astype(str).tolist()))
+
+    def tickers_on(self, on: date) -> list[str]:
+        """Tickers that were index members on ``on``."""
+        return sorted(member_tickers_on(self.constituents, on))
+
+    def constituents_on(self, on: date) -> pd.DataFrame:
+        return constituents_on(self.constituents, on)
+
+    def has_pit_coverage(self, start: date, end: date) -> bool:
+        return pit_coverage(self.constituents, start, end)
 
     @property
     def as_of(self) -> str:
@@ -65,8 +155,7 @@ def _load_csv(path: Path) -> pd.DataFrame:
     missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
     if missing:
         raise ValueError(f"{path} is missing columns: {missing}")
-    df["ticker"] = df["ticker"].str.strip()
-    return df[df["ticker"] != ""].drop_duplicates(subset=["ticker"], keep="first")
+    return normalize_constituents(df)
 
 
 def load_universe(name: str, config_dir: str | Path) -> Universe:
@@ -74,12 +163,13 @@ def load_universe(name: str, config_dir: str | Path) -> Universe:
     key = name.lower()
     universes_dir = Path(config_dir) / "universes"
     if key == "us":
-        combined = pd.concat(
-            [_load_csv(universes_dir / UNIVERSE_FILES["sp500"]),
-             _load_csv(universes_dir / UNIVERSE_FILES["nasdaq100"])],
-            ignore_index=True,
-        ).drop_duplicates(subset=["ticker"], keep="first")
-        constituents = combined
+        constituents = normalize_constituents(
+            pd.concat(
+                [_load_csv(universes_dir / UNIVERSE_FILES["sp500"]),
+                 _load_csv(universes_dir / UNIVERSE_FILES["nasdaq100"])],
+                ignore_index=True,
+            )
+        )
     elif key in UNIVERSE_FILES:
         constituents = _load_csv(universes_dir / UNIVERSE_FILES[key])
     else:

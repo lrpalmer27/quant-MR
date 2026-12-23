@@ -1,6 +1,6 @@
 # Dip Buyer strategy variants.
 # Every field maps to dipbuyer.config.StrategyConfig; omitted fields use defaults.
-# Compare them with:  dipbuyer compare --variants A B C D E F --universe sp500
+# Compare them with:  dipbuyer compare --variants A B C D E F G H --universe sp500
 
 variants:
   A:
@@ -51,5 +51,40 @@ variants:
     require_momentum: true
     exit_mode: rsi
     rsi_exit: 70
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
+
+  G:
+    description: "C + fundamentals quality filter (Phase 2). Unknown quality = not buyable."
+    require_zscore: true
+    require_momentum: true
+    require_quality: true
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
+    # Quality veto thresholds (defaults shown; tune here):
+    quality_min_profit_margin: 0.0
+    quality_min_roe: 0.0
+    quality_max_debt_to_equity: 3.0
+    quality_require_positive_fcf: true
+    quality_min_known_checks: 2
+
+  H:
+    description: "C + earnings veto (Phase 2): no entries within 5d of earnings; exit before reports."
+    require_zscore: true
+    require_momentum: true
+    earnings_veto: true
+    earnings_veto_days: 5
+    earnings_exit_within_days: 1
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
+
+  GH:
+    description: "C + quality filter + earnings veto (both Phase 2 guardrails)."
+    require_zscore: true
+    require_momentum: true
+    require_quality: true
+    earnings_veto: true
+    earnings_veto_days: 5
+    earnings_exit_within_days: 1
     disaster_stop_mode: pct
     disaster_stop_pct: 0.08

@@ -1,31 +1,31 @@
-ticker,name,sector,exchange,currency,as_of
-AAPL,Apple,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-MSFT,Microsoft,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-NVDA,NVIDIA,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-AMZN,Amazon,Consumer Discretionary,NYSE/NASDAQ,USD,2026-12-23
-GOOGL,Alphabet,Communication Services,NYSE/NASDAQ,USD,2026-12-23
-META,Meta Platforms,Communication Services,NYSE/NASDAQ,USD,2026-12-23
-BRK-B,Berkshire Hathaway B,Financials,NYSE/NASDAQ,USD,2026-12-23
-JPM,JPMorgan Chase,Financials,NYSE/NASDAQ,USD,2026-12-23
-V,Visa,Financials,NYSE/NASDAQ,USD,2026-12-23
-UNH,UnitedHealth,Health Care,NYSE/NASDAQ,USD,2026-12-23
-XOM,Exxon Mobil,Energy,NYSE/NASDAQ,USD,2026-12-23
-CVX,Chevron,Energy,NYSE/NASDAQ,USD,2026-12-23
-PG,Procter & Gamble,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23
-HD,Home Depot,Consumer Discretionary,NYSE/NASDAQ,USD,2026-12-23
-MA,Mastercard,Financials,NYSE/NASDAQ,USD,2026-12-23
-ABBV,AbbVie,Health Care,NYSE/NASDAQ,USD,2026-12-23
-PEP,PepsiCo,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23
-KO,Coca-Cola,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23
-WMT,Walmart,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23
-BAC,Bank of America,Financials,NYSE/NASDAQ,USD,2026-12-23
-CRM,Salesforce,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-NFLX,Netflix,Communication Services,NYSE/NASDAQ,USD,2026-12-23
-AMD,Advanced Micro Devices,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-LIN,Linde,Materials,NYSE/NASDAQ,USD,2026-12-23
-ACN,Accenture,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-MCD,McDonald's,Consumer Discretionary,NYSE/NASDAQ,USD,2026-12-23
-CSCO,Cisco,Information Technology,NYSE/NASDAQ,USD,2026-12-23
-ABT,Abbott Labs,Health Care,NYSE/NASDAQ,USD,2026-12-23
-GE,GE Aerospace,Industrials,NYSE/NASDAQ,USD,2026-12-23
-CAT,Caterpillar,Industrials,NYSE/NASDAQ,USD,2026-12-23
+ticker,name,sector,exchange,currency,as_of,effective_from,effective_to
+AAPL,Apple,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+MSFT,Microsoft,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+NVDA,NVIDIA,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+AMZN,Amazon,Consumer Discretionary,NYSE/NASDAQ,USD,2026-12-23,,
+GOOGL,Alphabet,Communication Services,NYSE/NASDAQ,USD,2026-12-23,,
+META,Meta Platforms,Communication Services,NYSE/NASDAQ,USD,2026-12-23,,
+BRK-B,Berkshire Hathaway B,Financials,NYSE/NASDAQ,USD,2026-12-23,,
+JPM,JPMorgan Chase,Financials,NYSE/NASDAQ,USD,2026-12-23,,
+V,Visa,Financials,NYSE/NASDAQ,USD,2026-12-23,,
+UNH,UnitedHealth,Health Care,NYSE/NASDAQ,USD,2026-12-23,,
+XOM,Exxon Mobil,Energy,NYSE/NASDAQ,USD,2026-12-23,,
+CVX,Chevron,Energy,NYSE/NASDAQ,USD,2026-12-23,,
+PG,Procter & Gamble,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23,,
+HD,Home Depot,Consumer Discretionary,NYSE/NASDAQ,USD,2026-12-23,,
+MA,Mastercard,Financials,NYSE/NASDAQ,USD,2026-12-23,,
+ABBV,AbbVie,Health Care,NYSE/NASDAQ,USD,2026-12-23,,
+PEP,PepsiCo,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23,,
+KO,Coca-Cola,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23,,
+WMT,Walmart,Consumer Staples,NYSE/NASDAQ,USD,2026-12-23,,
+BAC,Bank of America,Financials,NYSE/NASDAQ,USD,2026-12-23,,
+CRM,Salesforce,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+NFLX,Netflix,Communication Services,NYSE/NASDAQ,USD,2026-12-23,,
+AMD,Advanced Micro Devices,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+LIN,Linde,Materials,NYSE/NASDAQ,USD,2026-12-23,,
+ACN,Accenture,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+MCD,McDonald's,Consumer Discretionary,NYSE/NASDAQ,USD,2026-12-23,,
+CSCO,Cisco,Information Technology,NYSE/NASDAQ,USD,2026-12-23,,
+ABT,Abbott Labs,Health Care,NYSE/NASDAQ,USD,2026-12-23,,
+GE,GE Aerospace,Industrials,NYSE/NASDAQ,USD,2026-12-23,,
+CAT,Caterpillar,Industrials,NYSE/NASDAQ,USD,2026-12-23,,
