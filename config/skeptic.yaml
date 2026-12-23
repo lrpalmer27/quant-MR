@@ -1,0 +1,19 @@
+# Skeptic ("shoulder demon") thresholds — FROZEN.
+# These were fixed before any variant was judged. Changing them after
+# seeing a verdict is exactly the self-deception the Skeptic exists to
+# catch; if they ever change, change them for everyone, in advance, and
+# say why in the commit message. See docs/SKEPTIC.md.
+skeptic:
+  placebo_red_below: 90.0        # percentile vs random eligible picks
+  placebo_green_at_least: 97.5
+  hac_t_red_below: 2.0           # Newey-West t on daily excess returns
+  hac_t_green_at_least: 3.0      # searched-for signals must clear t>=3
+  plateau_red_below: 0.4         # mean neighbour Sharpe / peak Sharpe
+  plateau_green_at_least: 0.6
+  top5_share_red_above: 1.0      # top 5 trades >100% of profit
+  top5_share_amber_above: 0.7
+  effective_bets_amber_below: 100.0
+  oos_retention_red_below: 0.0   # later Sharpe / earlier Sharpe
+  oos_retention_amber_below: 0.3
+  planning_haircut: 0.5          # planning figure = OOS x 0.5, never 1.0
+  placebo_runs_default: 1000

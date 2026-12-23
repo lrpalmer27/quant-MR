@@ -165,6 +165,14 @@ dipbuyer backtest --variant C --universe sp500 --split-date 2021-01-01  # in/out
 dipbuyer compare --variants A B C D E F G H --universe sp500
 dipbuyer scan --universe sp500 --variant GH
 
+# Skeptic audit ("shoulder demon"): could this result be luck? Placebo
+# test vs random eligible picks, honest HAC t-stat, parameter plateau,
+# concentration, cost/delay stress -> RED / AMBER / GREEN verdict with
+# the counter-case printed first. See docs/SKEPTIC.md.
+dipbuyer skeptic --variants C --universe sp500 \
+  --mechanism "panic overshoot in uptrending names; emotional sellers on the other side"
+dipbuyer skeptic --demo --variants A B C D E F G H GH   # synthetic, labelled
+
 # Visual viewer (Today / Stock detail / Backtest / Signal Lab / Compare / Learn).
 streamlit run src/dipbuyer/app.py
 
@@ -336,6 +344,37 @@ preserves history: removed tickers get `effective_to` = yesterday, new
 ones `effective_from` = today. Repeated refreshes build real membership
 history; a single fresh list is still today's constituents for the past.
 
+## The Skeptic — a shoulder demon for backtests
+
+Every variant has an advocate; the Skeptic is the other voice. Before
+anyone gets excited about a backtest, `dipbuyer skeptic` asks whether
+**luck, market drift, searching over many variants, a few lucky trades,
+or fragile parameters** explain the result just as well as skill:
+
+- **Placebo test:** random eligible stocks, traded with the exact same
+  dates, holds, exits, and costs, 1,000+ times. If random picks match
+  you, the ranking carries no information. An inverted-signal run
+  (buy the *lowest*-scored eligible names) must lag, too.
+- **Honest t-stat:** Newey–West HAC t on daily excess returns next to
+  the naive t. Overlapping holds inflate the naive number; after
+  searching, the bar is t ≥ 3, not t > 2.
+- **Parameter plateau:** neighbouring thresholds/lookbacks/holds must
+  also work. An isolated spike is noise with good marketing.
+- **Concentration, splits, stress:** top-5-trade profit share,
+  leave-one-out, year/regime splits, costs ×2/×3, entry delayed a day.
+- **Trial ledger:** every run ever executed is appended to
+  `data/trial_ledger.jsonl` (seeded honestly from
+  `config/trial_ledger_backfill.jsonl`), so "how many things did we
+  try?" always has an answer. Holdout peeks count as trials.
+
+Verdicts are **RED** (likely noise), **AMBER** (inconclusive), or
+**GREEN** (survives so far; paper-trade eligible, never "proven"), with
+thresholds frozen in `config/skeptic.yaml` and the 3 strongest reasons
+it might be luck printed first. The planning figure is always the
+later-period Sharpe × 0.5 — size from that, never the backtest. Full
+design, gate table, and V2 roadmap (deflated Sharpe, PBO, SPA):
+[docs/SKEPTIC.md](docs/SKEPTIC.md).
+
 ## Adding a signal or variant
 
 - **New variant:** copy a block in `config/variants.yaml`, change the
@@ -391,7 +430,9 @@ history; a single fresh list is still today's constituents for the past.
   overreaction.
 - **Overfitting risk.** Variants A–H are a handful of sensible rule sets,
   not a parameter sweep. If you sweep, use `--split-date` out-of-sample
-  checks and forward paper-trading before believing anything.
+  checks and forward paper-trading before believing anything — and run
+  `dipbuyer skeptic` on the winner. A GREEN there is provisional until
+  the V2 search corrections (deflated Sharpe / PBO / SPA) land.
 - **Paper only.** Nothing here places trades or gives financial advice.
 
 ## Reference projects
