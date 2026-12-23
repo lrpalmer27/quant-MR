@@ -270,7 +270,7 @@ dipbuyer scan --universe sp500 --variant GH
 
 # Master watchlist: check ALL watched matched pairs for opportunities.
 dipbuyer watchlist scan        # opportunities first, plain status per pair
-dipbuyer ticket KO/PEP --capital 100000 --weight 0.10  # volume + cost + break-even
+dipbuyer ticket KO/PEP --capital 500 --weight 0.10  # volume + cost + break-even
 dipbuyer watchlist list
 dipbuyer watchlist add WCN WM --group Waste --source discovery
 # Find NEW candidate pairs (exploratory; add via watchlist add).

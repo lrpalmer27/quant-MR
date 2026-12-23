@@ -348,12 +348,12 @@ def _ticket_panel(ctx: Context, ticker: str, price: float, *,
     from dipbuyer.sizing import TicketInputs, make_ticket, sensitivity
 
     current = ctx.cost_model.current() if ctx.cost_model else None
-    capital = st.session_state.setdefault("ticket_capital", 100_000.0)
+    capital = st.session_state.setdefault("ticket_capital", 500.0)
     with st.expander(f"Trade ticket — {ticker}", expanded=True):
         cols = st.columns(4)
         capital = cols[0].number_input(
             "Account capital ($)", value=float(capital), min_value=0.0,
-            step=1000.0, key=f"{key_prefix}_capital")
+            step=50.0, key=f"{key_prefix}_capital")
         st.session_state["ticket_capital"] = capital
         weight_pct = cols[1].slider(
             "Position size (%)", 1.0, 25.0, weight_default * 100,
