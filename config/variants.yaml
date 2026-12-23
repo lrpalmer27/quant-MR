@@ -1,0 +1,55 @@
+# Dip Buyer strategy variants.
+# Every field maps to dipbuyer.config.StrategyConfig; omitted fields use defaults.
+# Compare them with:  dipbuyer compare --variants A B C D E F --universe sp500
+
+variants:
+  A:
+    description: "Baseline Connors: RSI(2) < 10 + above 200-day SMA only. No z-score, no momentum filter, no stop."
+    require_zscore: false
+    require_momentum: false
+    disaster_stop_mode: none
+
+  B:
+    description: "A + z-score confirmation (close 1.5+ std devs below its 20-day mean)."
+    require_zscore: true
+    require_momentum: false
+    disaster_stop_mode: none
+
+  C:
+    description: "Default v1: B + positive 6-1 month momentum filter + disaster stop."
+    require_zscore: true
+    require_momentum: true
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
+
+  D:
+    description: "C + capitulation boosters (IBS, volume spike, down-day streak) affect ranking."
+    require_zscore: true
+    require_momentum: true
+    use_boosters_in_rank: true
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
+
+  E:
+    description: "C with the disaster stop OFF (original Connors style). Compare C vs E to price the stop."
+    require_zscore: true
+    require_momentum: true
+    disaster_stop_mode: none
+
+  F:
+    description: "C with a fixed 3-trading-day hold instead of the 5-day SMA exit."
+    require_zscore: true
+    require_momentum: true
+    exit_mode: fixed
+    time_stop_days: 3
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
+
+  F_rsi:
+    description: "C with RSI(2) > 70 exit instead of the 5-day SMA exit."
+    require_zscore: true
+    require_momentum: true
+    exit_mode: rsi
+    rsi_exit: 70
+    disaster_stop_mode: pct
+    disaster_stop_pct: 0.08
