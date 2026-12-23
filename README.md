@@ -77,6 +77,8 @@ download data ────► compute signals ──► rank candidates ──�
   refresh before real use, see below).
 - `tests/` — synthetic-data tests, no network. `notebooks/` — experiments.
 - `data/` — downloaded prices, database, reports. Gitignored, never commit.
+- `results/` — frozen viewer snapshot for phone review (`scripts/build_site.py`).
+  Gitignored local output; the published copy lives on `gh-pages`, never on main.
 
 ## Quickstart
 
@@ -93,7 +95,7 @@ dipbuyer download-data --universe sp500     # cache ~10y of prices +
 dipbuyer scan --universe sp500              # today's ranked dip candidates
 dipbuyer backtest --variant C --universe sp500 --start 2015-01-01
 dipbuyer compare --variants A B C D E F G H --universe sp500
-streamlit run src/dipbuyer/app.py           # local dashboard
+streamlit run src/dipbuyer/app.py           # visual viewer (DEMO mode first)
 ```
 
 That's the whole loop: download once, then scan/backtest/compare offline
@@ -163,8 +165,14 @@ dipbuyer backtest --variant C --universe sp500 --split-date 2021-01-01  # in/out
 dipbuyer compare --variants A B C D E F G H --universe sp500
 dipbuyer scan --universe sp500 --variant GH
 
-# Dashboard (Scanner / Backtest / Variants / Learn pages).
+# Visual viewer (Today / Stock detail / Backtest / Signal Lab / Compare / Learn).
 streamlit run src/dipbuyer/app.py
+
+# Freeze viewer results into results/ (gitignored) for phone review.
+# Local subsets are fast; --full is what publishing runs (see below).
+python scripts/build_site.py --only today
+python scripts/build_site.py --only backtest --variant GH
+python scripts/build_site.py --full
 
 # Tests + lint (synthetic data only, no network).
 pytest
@@ -173,32 +181,127 @@ ruff check .
 
 Global options `--config-dir` and `--data-dir` go before the subcommand.
 
+## Visual viewer — see the signals, not just numbers
+
+```bash
+streamlit run src/dipbuyer/app.py
+```
+
+Then open the local URL Streamlit prints (usually
+`http://localhost:8501`). No account, nothing leaves your machine.
+
+**DEMO mode first.** If you have not downloaded data yet, the viewer
+starts in DEMO mode: a fictional 36-stock universe with simulated
+prices (seeded, deterministic), banner-labelled on every page, so you
+can explore everything offline. Demo numbers are *not* real
+performance and are never mixed with real caches. Switch DEMO off in
+the sidebar once `dipbuyer download-data` has populated `data/cache/`;
+real mode reads only local caches and the SQLite database.
+
+Sidebar parameters — demo/real, universe, variant, as-of date, ticker —
+are **linked across all pages**: change them once and every page
+follows. Every chart title is the question it answers, with a one-line
+plain-English takeaway underneath and the raw data one click away.
+
+**One results workflow, two speeds.** Downloading data for the offline
+explorer is the normal path (`dipbuyer download-data`, then explore
+from local caches). Locally you run *subsets* — one universe, one
+variant, one page at a time — so you never wait for the full results
+workflow. Publishing (GitHub Actions → `gh-pages`) runs that same
+workflow in full and snapshots the output. The web version contains
+nothing that doesn't happen locally first: same engine, same charts,
+same numbers — it is a published copy of local results, not a second
+implementation.
+
+- **Today** — "What did the scanner find, and why?" Regime banner
+  (benchmark trend, breadth, exposure dial), a Finviz-style sector
+  treemap (tile size = liquidity, color = score/return/RSI/z-score,
+  ★ = eligible candidate), top-candidate cards with score gauge,
+  component bars, sparkline, reasons, risk flags and suggested weight,
+  the full ranked table with sparklines, and near misses failing
+  exactly one filter/trigger (named).
+- **Stock detail** — "Stretched dip or falling knife?" Candlesticks
+  with 5/20/200-day averages and the Bollinger band (the z-score made
+  visible), trade markers from session backtests, volume, RSI(2) and
+  z-score panes with entry lines, IBS, score waterfall, percentile
+  context ("RSI lower than 98% of its history"), and the
+  quality/earnings guardrail panel (pass/fail/**unknown** — never
+  guessed).
+- **Backtest tear sheet** — "Did it beat doing nothing, after costs?"
+  Stat tiles vs benchmark, equity with/without costs and worst-5
+  drawdowns shaded, underwater curve, rolling Sharpe/beta/volatility,
+  monthly heatmap, yearly bars, sector weights + cash over time,
+  holdings/turnover, trade diagnostics (P&L distribution, trade log,
+  exit reasons, hold-vs-return, per-ticker/sector contribution),
+  in/out-of-sample split, and a **downloadable standalone HTML tear
+  sheet** to share with friends.
+- **Signal Lab** — "Is the ranking itself real?" Score-decile forward
+  returns (bar + violin), Rank IC over time with monthly heatmap and
+  histogram, event-study path around signal days by variant,
+  component ablation (which signal families earn their place), and
+  candidate-list turnover. Forward windows only count once fully
+  matured; immature snapshots are excluded, never extrapolated. Real
+  mode reads snapshots saved by `dipbuyer scan`, so this page gets
+  better the longer you run scans.
+- **Compare** — variant small-multiple equity paths, risk-return
+  scatter, metrics heatmap (color = percentile, text = raw value),
+  in/out-of-sample table, and a parameter-landscape heatmap that
+  lights up from `data/sweep_results.csv` when sweeps exist (Phase 5;
+  until then it shows an honest empty state). Read landscapes as
+  plateaus, not leaderboards: one glowing cell is curve-fitting.
+- **Learn** — slider playground on a synthetic stock (drop size,
+  trend, volatility): watch RSI(2)/z/IBS and entry/exit markers react,
+  step through the anatomy of a trade day by day, and a glossary for
+  every term used anywhere in the viewer.
+
+How to read the two views people ask about:
+
+- **Treemap:** a whole blue sector block = sector-wide panic
+  (correlated risk, be careful); one blue starred tile in a calm
+  sector = idiosyncratic dip, the cleaner setup.
+- **Tear sheet / Signal Lab:** blue must beat the grey dashed
+  benchmark *after* costs, drawdowns must be survivable, decile bars
+  should rise left-to-right, and mean Rank IC persistently above
+  ~0.03–0.05 is a modest real edge. Flat deciles or IC at zero means
+  the ranking is noise, however good one backtest looks.
+
 ### Phone snapshot (GitHub Pages)
 
-The study is also published as a static snapshot page you can check
-from your phone: **https://lrpalmer27.github.io/quant-MR/** — ranked
-candidates, backtest tear sheet vs benchmark, variant compare, and a
-plain-English glossary, with the generated-at / data as-of / source
-commit stated on the page. It is a snapshot, not live: it only changes
-when a new one is published.
+The same viewer results are also published as a static snapshot page
+you can check from your phone: **https://lrpalmer27.github.io/quant-MR/**
+— Today candidates, backtest tear sheet, and variant compare, frozen
+with the generated-at / data as-of / source commit stated on the page.
+**Nothing in the web version doesn't happen locally first:** same
+engine, same analytics, same charts, same demo dataset, same numbers.
+It is a published copy of local results, not a second implementation
+and not live.
 
-- **Publish = merge to `main`.** Every merge runs
-  `.github/workflows/publish-site.yml`: it runs the study from main
-  (downloads data in CI, scan/backtest/compare), builds the page, and
-  pushes only the webpage files to the `gh-pages` branch that GitHub
-  Pages serves. Main never contains a committed publish copy. A manual
-  run (Actions → "Publish snapshot to gh-pages" → Run workflow)
-  re-publishes on demand and can pick demo mode / universe / variant.
-- **Preview locally first:** `python scripts/build_site.py --demo`
-  (synthetic, labelled DEMO) or `python scripts/build_site.py
-  --universe sp500` (real, from your local `data/` cache) writes
-  `results/` — gitignored local output with exactly the layout that
-  gets published. Open `results/index.html`, review, then merge.
-  `results/` itself is never committed.
+One results workflow, two speeds:
+
+- **Locally, run subsets.** Downloading data is the normal path
+  (`dipbuyer download-data --universe sp500`, then everything reads
+  the local cache). Freeze just the piece you want into `results/`
+  (gitignored, never committed) and open `results/index.html`:
+  `python scripts/build_site.py --only today` (fast),
+  `--only backtest --variant GH`, or
+  `--only compare --compare-variants C G H GH`. One universe, one
+  variant, one section at a time — no waiting for the full workflow.
+  Partial snapshots are labelled partial on the page. `--demo` is the
+  explicit fallback before downloading: the viewer's synthetic DEMO
+  universe, labelled DEMO everywhere.
+- **Publishing runs the full workflow.** Every merge to `main` runs
+  `.github/workflows/publish-site.yaml`: it downloads data in CI,
+  runs `python scripts/build_site.py --full` from main (Today +
+  Backtest + Compare), and pushes only the webpage files
+  (`index.html`, `snapshot.json`, `.nojekyll`) to the `gh-pages`
+  branch GitHub Pages serves. Main never contains a committed publish
+  copy. A manual run (Actions → "Publish snapshot to gh-pages" → Run
+  workflow) re-publishes on demand and can pick demo mode / universe /
+  variant.
 - **First publish only:** after the first workflow run creates the
-  `gh-pages` branch, set repo **Settings → Pages → Source: Deploy from
-  a branch → `gh-pages` / (root)** and save; that triggers the first
-  build. (The branch must exist before it can be selected.)
+  `gh-pages` branch, set repo **Settings → Pages → Source: Deploy
+  from a branch → `gh-pages` / (root)** and save; that triggers the
+  first build. (The branch must exist before it can be selected.)
 - **Honesty labels:** CI runs on the small seed universes until you
   refresh constituents, and the page says so (seed-universe +
   survivorship warnings). If the CI data download fails, the publish
@@ -312,6 +415,8 @@ human-readable reasoning. The engine itself is deterministic and non-agentic.
 ## Roadmap
 
 See [docs/PLAN.md](docs/PLAN.md): Phase 2 (fundamentals/earnings +
-point-in-time constituents + TSX refresh) is done; Phase 3 per-friend
-paper-trade leaderboard is next, then Phase 4 scheduled scans/alerts,
-Phase 5 research extras.
+point-in-time constituents + TSX refresh) and the V1–V3 visual viewer
+(Today / Stock detail / tear sheet / Signal Lab / Compare / Learn,
+with offline DEMO mode) are done; Phase 3 per-friend paper-trade
+leaderboard is next, then Phase 4 scheduled scans/alerts, Phase 5
+research extras.

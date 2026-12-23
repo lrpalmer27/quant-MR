@@ -1,38 +1,39 @@
 """Static snapshot site builder (GitHub Pages viewer).
 
-The workflow this supports is deliberately *not* live:
+Logan's principle: *nothing in the web version that doesn't happen in
+the local version.* This module is therefore only a freezer, not a
+second implementation:
 
-1. Build and test locally (Streamlit dashboard, CLI scan/backtest).
-2. Preview the snapshot with ``scripts/build_site.py`` (same generator
-   code path CI uses) and review it.
-3. Merge to ``main``: the publish workflow
-   (.github/workflows/publish-site.yml) runs the study from main and
-   pushes only the webpage files to the ``gh-pages`` branch, which
-   GitHub Pages serves. Between publishes the page is frozen — it
-   always states when it was generated, how old the data is, and which
-   main commit it came from. A snapshot that pretends to be live
-   would be a lie.
+- Same data paths as the local viewer/CLI: real mode reads the local
+  ``data/`` cache populated by ``dipbuyer download-data`` (downloading
+  is the normal path); demo mode uses ``dipbuyer.demo.make_demo_data``
+  — the exact synthetic universe the Streamlit viewer explores.
+- Same engine: ``compute_indicator_frame`` / ``snapshot_for_date`` /
+  ``ranked_candidates`` / ``select_candidates`` for Today,
+  ``run_backtest`` for the tear sheet and variant compare.
+- Same analytics math: ``dipbuyer.analytics`` (regime summary, near
+  misses, score components, drawdown periods, rolling stats, monthly/
+  yearly returns, trade contribution, metric percentiles).
+- Same charts: ``dipbuyer.charts`` Plotly builders, embedded once
+  (Plotly JS inline, no CDN, no server) — the same figures the local
+  viewer and the ``report.py`` HTML tear sheet show. The trade-off is
+  page size (~5 MB raw, ~1.5 MB gzipped, mostly Plotly JS) versus the
+  old hand-rolled inline-SVG page (~68 KB): consistency with the local
+  viewer wins, per the principle above. The page is still a single
+  self-contained file with relative paths only, safe under a
+  project-site subpath (``/<repo>/``) and offline.
 
-Design choices (see docs/SITE.md for the research behind them):
+One results workflow, two speeds: locally, run smaller subsets
+(``--only today`` / ``--only backtest`` / ``--only compare``, one
+universe/variant) into gitignored ``results/`` without waiting for
+everything; publishing via GitHub Actions runs the full workflow
+(``--full``: all sections) from ``main`` and pushes only the webpage
+files to ``gh-pages``. A partial snapshot is labelled as partial on
+the page so a local subset is never mistaken for the published copy.
 
-- No new dependencies: stdlib + the pandas/numpy the engine already
-  uses. Streamlit/Plotly are *not* needed to build the site (Streamlit
-  needs a running Python server, so it cannot run on GitHub Pages).
-- One self-contained ``index.html``: inline CSS, inline SVG charts,
-  zero external requests, zero JavaScript, relative paths only (a
-  project site is served under ``/<repo>/``, so absolute paths break).
-- Mobile-first, answer-first, progressive disclosure with native
-  ``<details>`` (tap-friendly, no hover-only information), dark/light
-  via ``prefers-color-scheme``, colorblind-safe blue/orange palette
-  (never green/red alone — signs and labels carry the meaning too),
-  print-friendly.
-- ``snapshot.json`` carries the same data plus provenance
-  (``schema_version``, generated-at, data as-of, demo vs real), so the
-  published copy is auditable and diffable in a pull request.
-- Demo mode is deterministic synthetic data with ``DEMO-*`` tickers,
-  labelled DEMO in the title, banner, and JSON. Real mode reads only
-  the local ``data/`` cache and fails loudly if there is none — it
-  never fabricates real-looking signals and never downloads.
+Interactive local pages (Stock detail, Signal Lab, Learn playground)
+stay local — the snapshot freezes the Today / Backtest / Compare
+results plus the glossary. It contains no web-only computation.
 """
 
 from __future__ import annotations
@@ -40,30 +41,50 @@ from __future__ import annotations
 import html
 import json
 import math
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
-# Variants shown in the compare table by default (matches the CLI
+# Variants shown in the compare section by default (matches the CLI
 # compare default A-H, plus GH = quality + earnings guardrails).
 DEFAULT_COMPARE_VARIANTS = ["A", "B", "C", "D", "E", "F", "G", "H", "GH"]
 
+ALL_SECTIONS = ("today", "backtest", "compare")
+
 MAX_TABLE_CANDIDATES = 100
 MAX_CHART_POINTS = 520
-WARMUP_CALENDAR_DAYS = 320  # ~200 trading days of SMA/momentum warm-up
+MAX_COMPARE_POINTS = 260
 
 
 class SiteBuildError(RuntimeError):
     """Raised when a snapshot cannot be built honestly (e.g. no cache)."""
 
 
+def normalize_sections(sections: Any = None) -> tuple[str, ...]:
+    """Validate a section subset; default is the full workflow."""
+    if sections is None:
+        return ALL_SECTIONS
+    if isinstance(sections, str):
+        sections = [s.strip() for s in sections.split(",") if s.strip()]
+    chosen = tuple(dict.fromkeys(str(s).lower() for s in sections))
+    unknown = [s for s in chosen if s not in ALL_SECTIONS]
+    if unknown or not chosen:
+        raise SiteBuildError(
+            f"Unknown section(s) {unknown or list(chosen)}. "
+            f"Choose from: {', '.join(ALL_SECTIONS)} (or --full)."
+        )
+    # Canonical order regardless of CLI order.
+    return tuple(s for s in ALL_SECTIONS if s in chosen)
+
+
 # ---------------------------------------------------------------------------
-# Small helpers
+# Small helpers (presentation / JSON safety only — no study math)
 # ---------------------------------------------------------------------------
 
 
@@ -92,356 +113,100 @@ def _split_reasons(text: Any) -> list[str]:
     return [part.strip() for part in text.split(";") if part.strip()]
 
 
-def _downsample_indices(n: int, limit: int = MAX_CHART_POINTS) -> list[int]:
-    if n <= limit:
-        return list(range(n))
-    step = (n - 1) / (limit - 1)
-    indices = sorted({round(i * step) for i in range(limit)})
-    if indices[-1] != n - 1:
-        indices.append(n - 1)
-    return indices
+def _json_value(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (pd.Timestamp, datetime, date)):
+        return None if pd.isna(value) else pd.Timestamp(value).strftime("%Y-%m-%d")
+    if isinstance(value, str):
+        return value
+    number = _clean(value)
+    return number if number is not None else str(value)
 
 
-def _monthly_returns(dates: pd.DatetimeIndex, equity: pd.Series) -> list[dict[str, Any]]:
-    """Calendar-month returns table (QuantStats-style heatmap data)."""
-    series = pd.Series(np.asarray(equity, dtype=float), index=pd.DatetimeIndex(dates))
-    series = series.dropna()
-    if len(series) < 2:
+def _records(frame: pd.DataFrame, columns: list[str]) -> list[dict[str, Any]]:
+    if frame is None or len(frame) == 0:
         return []
-    month_end = series.resample("ME").last().dropna()
-    monthly = month_end.pct_change()
-    # First month: return from the first equity point to that month-end.
-    if len(month_end):
-        monthly.iloc[0] = month_end.iloc[0] / series.iloc[0] - 1.0
-    rows: list[dict[str, Any]] = []
-    for year, group in monthly.groupby(monthly.index.year):
-        months: list[float | None] = [None] * 12
-        for stamp, value in group.items():
-            months[stamp.month - 1] = _clean(value)
-        known = [m for m in months if m is not None]
-        total = float(np.prod([1.0 + m for m in known]) - 1.0) if known else None
-        rows.append({"year": int(year), "months": months, "total": _clean(total)})
-    return rows
+    cols = [c for c in columns if c in frame.columns]
+    return [
+        {c: _json_value(row.get(c)) for c in cols}
+        for row in frame.to_dict("records")
+    ]
 
 
-def _equity_payload(equity_df: pd.DataFrame) -> dict[str, Any]:
-    """Normalize an engine equity frame to 'growth of 100' chart series."""
-    df = equity_df.copy()
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date").reset_index(drop=True)
-    idx = _downsample_indices(len(df))
-    df = df.iloc[idx].reset_index(drop=True)
+def _downsample(frame: pd.DataFrame, limit: int) -> pd.DataFrame:
+    """Evenly spaced rows incl. first/last (chart payload size only).
 
-    def normalized(column: str) -> list[float | None]:
-        if column not in df:
-            return [None] * len(df)
-        values = df[column].astype(float)
-        first = values.dropna()
-        if len(first) == 0 or float(first.iloc[0]) == 0:
-            return [None] * len(df)
-        return [_clean(v) for v in (100.0 * values / float(first.iloc[0]))]
-
-    strategy = normalized("equity")
-    benchmark = normalized("benchmark_equity")
-    # Drawdown from the full-resolution curve would be ideal; the
-    # downsampled curve is what the chart shows, so derive it from the
-    # same points the reader sees (honest to the picture).
-    drawdown: list[float | None] = []
-    peak = -math.inf
-    for value in strategy:
-        if value is None:
-            drawdown.append(None)
-            continue
-        peak = max(peak, value)
-        drawdown.append(_clean(value / peak - 1.0) if peak > 0 else None)
-    exposure = (
-        [_clean(v) for v in df["exposure"].astype(float)]
-        if "exposure" in df
-        else [None] * len(df)
-    )
-    return {
-        "dates": [d.strftime("%Y-%m-%d") for d in df["date"]],
-        "strategy": strategy,
-        "benchmark": benchmark,
-        "drawdown": drawdown,
-        "exposure": exposure,
-    }
-
-
-def _assemble(
-    *,
-    provenance: dict[str, Any],
-    summary: dict[str, Any],
-    candidates: list[dict[str, Any]],
-    backtest_metrics: dict[str, Any],
-    equity: dict[str, Any],
-    monthly: list[dict[str, Any]],
-    variants: list[dict[str, Any]],
-) -> dict[str, Any]:
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "provenance": provenance,
-        "summary": summary,
-        "candidates": candidates,
-        "backtest": {
-            "metrics": _clean_metrics(backtest_metrics),
-            "equity": equity,
-            "monthly_returns": monthly,
-        },
-        "variants": [
-            {
-                "variant": str(v["variant"]),
-                "description": str(v.get("description", "")),
-                "metrics": _clean_metrics(v["metrics"]),
-            }
-            for v in variants
-        ],
-    }
-
-
-# ---------------------------------------------------------------------------
-# Demo snapshot: deterministic synthetic data, unmistakably labelled
-# ---------------------------------------------------------------------------
-
-_DEMO_NAMES = [
-    ("DEMO-ALPHA", "Synthetic Alpha (demo)", "Demo Technology"),
-    ("DEMO-BRAVO", "Synthetic Bravo (demo)", "Demo Health"),
-    ("DEMO-CHARLIE", "Synthetic Charlie (demo)", "Demo Energy"),
-    ("DEMO-DELTA", "Synthetic Delta (demo)", "Demo Financials"),
-    ("DEMO-ECHO", "Synthetic Echo (demo)", "Demo Industrials"),
-    ("DEMO-FOXTROT", "Synthetic Foxtrot (demo)", "Demo Materials"),
-    ("DEMO-GOLF", "Synthetic Golf (demo)", "Demo Consumer"),
-    ("DEMO-HOTEL", "Synthetic Hotel (demo)", "Demo Utilities"),
-]
-
-_DEMO_VARIANT_DESCRIPTIONS = {
-    "A": "Baseline: RSI(2) dip in an uptrend only.",
-    "B": "A + z-score stretch confirmation.",
-    "C": "Default: B + momentum filter + disaster stop.",
-    "D": "C + capitulation boosters affect ranking.",
-    "E": "C with the disaster stop off.",
-    "F": "C with a fixed 3-day hold.",
-    "G": "C + fundamentals quality filter.",
-    "H": "C + earnings veto.",
-    "GH": "C + quality filter + earnings veto.",
-}
-
-
-def build_demo_snapshot(
-    generated_at: str | None = None,
-    source_commit: str | None = None,
-) -> dict[str, Any]:
-    """Deterministic synthetic snapshot (seed 42) for layout review.
-
-    Same inputs -> identical snapshot, so tests can pin it and a demo
-    publish is reproducible. Tickers are ``DEMO-*`` and every surface
-    (title, banner, JSON) says DEMO/synthetic: this must never be
-    mistaken for real signals or real returns.
+    Analytics are computed on the full frame before this is applied;
+    downsampling only thins what the frozen chart draws.
     """
-    from dipbuyer.metrics import compute_metrics
+    if len(frame) <= limit:
+        return frame
+    step = (len(frame) - 1) / (limit - 1)
+    idx = sorted({round(i * step) for i in range(limit)})
+    return frame.iloc[idx].reset_index(drop=True)
 
-    rng = np.random.default_rng(42)
-    end = date(2026, 12, 22)
-    dates = pd.bdate_range(end=end, periods=756)  # ~3 synthetic years
 
-    bench_returns = rng.normal(0.00055, 0.0085, len(dates))
-    benchmark = 100_000.0 * np.cumprod(1.0 + bench_returns)
-    strategy_returns = 0.35 * bench_returns + rng.normal(0.00035, 0.0055, len(dates))
-    strategy = 100_000.0 * np.cumprod(1.0 + strategy_returns)
-    exposure = np.clip(0.45 + 0.25 * np.sin(np.arange(len(dates)) / 55.0), 0.05, 0.95)
+def _columns(
+    frame: pd.DataFrame, columns: list[str], limit: int = MAX_CHART_POINTS
+) -> dict[str, list[Any]]:
+    if frame is None or len(frame) == 0:
+        return {c: [] for c in columns}
+    cols = [c for c in columns if c in frame.columns]
+    thin = _downsample(frame.reset_index(drop=True), limit)
+    return {c: [_json_value(v) for v in thin[c]] for c in cols}
 
-    trade_returns = rng.normal(0.006, 0.028, 214)
-    trades = pd.DataFrame(
-        {
-            "return_pct": trade_returns,
-            "hold_days": rng.integers(1, 6, len(trade_returns)),
-            "pnl": trade_returns * 9_000.0,
-        }
-    )
-    metrics = compute_metrics(
-        pd.Series(strategy, index=dates),
-        trades,
-        pd.Series(benchmark, index=dates),
-        turnover=18.4,
-        exposure=pd.Series(exposure, index=dates),
-        rank_ic_value=0.041,
-    )
-    equity_df = pd.DataFrame(
-        {
-            "date": dates,
-            "equity": strategy,
-            "benchmark_equity": benchmark,
-            "exposure": exposure,
-        }
-    )
 
-    # Variant curves are small tilts of the main synthetic curve, so the
-    # compare table reads as a plateau around variant C — and C's row
-    # matches the tear sheet exactly, as it does in real mode.
-    variants: list[dict[str, Any]] = []
-    for i, name in enumerate(DEFAULT_COMPARE_VARIANTS):
-        if name == "C":
-            variants.append(
-                {
-                    "variant": name,
-                    "description": _DEMO_VARIANT_DESCRIPTIONS[name],
-                    "metrics": metrics,
-                }
-            )
-            continue
-        v_rng = np.random.default_rng(100 + i)
-        tilt = (0.00004 * ((i * 7) % 5)) - 0.00006
-        v_returns = strategy_returns + v_rng.normal(tilt, 0.0022, len(dates))
-        v_equity = 100_000.0 * np.cumprod(1.0 + v_returns)
-        v_trades = pd.DataFrame(
-            {
-                "return_pct": v_rng.normal(0.005, 0.03, 150 + 13 * i),
-                "hold_days": v_rng.integers(1, 6, 150 + 13 * i),
-                "pnl": v_rng.normal(40.0, 260.0, 150 + 13 * i),
-            }
-        )
-        variants.append(
-            {
-                "variant": name,
-                "description": _DEMO_VARIANT_DESCRIPTIONS[name],
-                "metrics": compute_metrics(
-                    pd.Series(v_equity, index=dates),
-                    v_trades,
-                    pd.Series(benchmark, index=dates),
-                    turnover=12.0 + i,
-                    exposure=pd.Series(exposure, index=dates),
-                    rank_ic_value=0.02 + 0.004 * i,
-                ),
-            }
-        )
-
-    candidates: list[dict[str, Any]] = []
-    for rank, (ticker, name, sector) in enumerate(_DEMO_NAMES, start=1):
-        spark_rng = np.random.default_rng(500 + rank)
-        trend = 100.0 * (1.0022 ** np.arange(57))
-        dip = trend[-1] * np.array([0.965, 0.938, 0.921])
-        spark = np.concatenate([trend, dip]) * (1.0 + spark_rng.normal(0, 0.004, 60))
-        score = 94.0 - 4.5 * (rank - 1) - float(spark_rng.uniform(0, 1.5))
-        candidates.append(
-            {
-                "rank": rank,
-                "ticker": ticker,
-                "name": name,
-                "sector": sector,
-                "score": round(score, 1),
-                "components": {
-                    "stretch": round(0.97 - 0.05 * (rank - 1), 3),
-                    "context": round(0.82 - 0.03 * (rank - 1), 3),
-                    "capitulation": round(0.55 + 0.04 * ((rank * 3) % 5), 3),
-                    "low_risk": round(0.78 - 0.04 * (rank - 1), 3),
-                },
-                "close": round(float(spark[-1]), 2),
-                "rsi": round(2.5 + 1.1 * (rank - 1), 1),
-                "zscore": round(-2.6 + 0.18 * (rank - 1), 2),
-                "ret5": round(-0.085 + 0.008 * (rank - 1), 4),
-                "momentum_6_1": round(0.24 - 0.02 * (rank - 1), 4),
-                "weight": round(0.11 - 0.012 * (rank - 1), 4) if rank <= 5 else None,
-                "selected": rank <= 5,
-                "reasons": [
-                    "DEMO synthetic example — not a real stock or signal",
-                    f"RSI(2)={2.5 + 1.1 * (rank - 1):.1f} (extreme oversold)",
-                    f"z={-2.6 + 0.18 * (rank - 1):.2f} vs 20-day mean",
-                    "above 200-day SMA (long-term uptrend)",
-                ],
-                "flags": ["synthetic demo data", "earnings date unknown (demo)"],
-                "sparkline": [round(float(v), 2) for v in spark],
-            }
-        )
-
-    provenance = {
-        "mode": "demo",
-        "generated_at": generated_at or _now_iso(),
-        "source_commit": source_commit or "local",
-        "universe_size": len(_DEMO_NAMES),
-        "data_as_of": end.isoformat(),
-        "universe": "demo",
-        "benchmark": "DEMO-BENCH",
-        "variant": "C",
-        "variant_description": _DEMO_VARIANT_DESCRIPTIONS["C"],
-        "config_hash": "demo",
-        "constituents_as_of": "synthetic",
-        "backtest_start": dates[0].strftime("%Y-%m-%d"),
-        "backtest_end": dates[-1].strftime("%Y-%m-%d"),
-        "compare_variants": list(DEFAULT_COMPARE_VARIANTS),
-        "source_note": (
-            "Deterministic synthetic demo data (seed 42). DEMO-* tickers are "
-            "invented; nothing here is a real signal, price, or return."
-        ),
-        "warnings": ["DEMO snapshot: synthetic data for layout review only."],
-    }
-    summary = {
-        "candidate_count": len(candidates),
-        "selected_count": sum(1 for c in candidates if c["selected"]),
-        "regime_exposure": 0.5,
-        "top_ticker": candidates[0]["ticker"],
-        "top_score": candidates[0]["score"],
-    }
-    return _assemble(
-        provenance=provenance,
-        summary=summary,
-        candidates=candidates,
-        backtest_metrics=metrics,
-        equity=_equity_payload(equity_df),
-        monthly=_monthly_returns(dates, pd.Series(strategy, index=dates)),
-        variants=variants,
-    )
+def _frame(payload: dict[str, list[Any]] | None) -> pd.DataFrame:
+    if not payload:
+        return pd.DataFrame()
+    frame = pd.DataFrame(payload)
+    for col in ("date", "entry_date", "exit_date", "entry_signal_date",
+                "exit_signal_date", "peak_date", "trough_date",
+                "recovery_date"):
+        if col in frame.columns:
+            frame[col] = pd.to_datetime(frame[col], errors="coerce")
+    return frame
 
 
 # ---------------------------------------------------------------------------
-# Real snapshot: engine APIs over the local cache only (never downloads)
+# Study inputs: real cache vs demo dataset (the viewer's two modes)
 # ---------------------------------------------------------------------------
 
 
-def build_real_snapshot(
-    *,
-    config_dir: str | Path,
-    data_dir: str | Path,
-    universe_name: str = "sp500",
-    variant_name: str = "C",
-    compare_variants: list[str] | None = None,
-    start: date = date(2015, 1, 1),
-    scan_date: date | None = None,
-    generated_at: str | None = None,
-    source_commit: str | None = None,
-) -> dict[str, Any]:
-    """Build a snapshot from cached prices in ``data_dir``.
+@dataclass
+class _Inputs:
+    mode: str  # "real" | "demo"
+    prices: pd.DataFrame
+    benchmark_prices: pd.DataFrame
+    constituents: pd.DataFrame
+    fundamentals_provider: Any
+    earnings_provider: Any
+    universe_name: str
+    benchmark_ticker: str
+    min_dollar_volume: float
+    variants: dict[str, Any]
+    universe_size: int
+    constituents_as_of: str
+    source_note: str
+    warnings: list[str]
 
-    Uses the same engine path as the CLI (scan + backtest + compare),
-    cache-only: if prices are missing this raises ``SiteBuildError``
-    with the download command instead of inventing numbers. Publishing
-    is a reviewed, occasional act, so the compare backtests (one per
-    variant) are allowed to take a while on a full universe.
-    """
-    from dipbuyer.backtest import run_backtest
-    from dipbuyer.config import get_variant, load_variants
+
+def _real_inputs(
+    config_dir: Path, data_dir: Path, universe_name: str
+) -> _Inputs:
+    from dipbuyer.config import load_variants
     from dipbuyer.data.cache import PriceCache
     from dipbuyer.data.fundamentals import (
         CachedEarningsProvider,
         CachedFundamentalsProvider,
     )
-    from dipbuyer.portfolio import regime_exposure, target_weights
-    from dipbuyer.scoring import ranked_candidates, select_candidates
-    from dipbuyer.signals import compute_indicator_frame, snapshot_for_date
     from dipbuyer.universe import load_universe
 
-    config_dir = Path(config_dir)
-    data_dir = Path(data_dir)
-    compare = list(compare_variants or DEFAULT_COMPARE_VARIANTS)
-
     universe = load_universe(universe_name, config_dir)
-    variants_by_name = load_variants(config_dir / "variants.yaml")
-    config = get_variant(config_dir / "variants.yaml", variant_name)
-    unknown = [name for name in compare if name not in variants_by_name]
-    if unknown:
-        raise SiteBuildError(
-            f"Unknown compare variant(s) {unknown}. Available: {sorted(variants_by_name)}"
-        )
-
+    variants = load_variants(config_dir / "variants.yaml")
     cache = PriceCache(data_dir / "cache")
     prices = cache.load(universe.tickers)
     benchmark = cache.load([universe.benchmark])
@@ -449,32 +214,110 @@ def build_real_snapshot(
         raise SiteBuildError(
             f"No cached prices for universe {universe.name!r} "
             f"(benchmark {universe.benchmark}) under {data_dir / 'cache'}. "
-            "The site builder never downloads or fabricates data. Run first: "
+            "Downloading data for the offline explorer is the normal path; "
+            "the site builder never downloads or fabricates data. Run first: "
             f"dipbuyer download-data --universe {universe.name}   "
-            "(or build the labelled demo: python scripts/build_site.py --demo)"
+            "(demo is the explicit fallback: "
+            "python scripts/build_site.py --demo)"
         )
-
-    data_as_of = scan_date or prices["date"].max().date()
-    prices = prices[prices["date"] <= pd.Timestamp(data_as_of)].reset_index(drop=True)
-    benchmark = benchmark[benchmark["date"] <= pd.Timestamp(data_as_of)].reset_index(
-        drop=True
+    warnings: list[str] = []
+    if len(universe.tickers) < 100:
+        # The shipped constituent lists are small seeds. A CI publish
+        # runs on them until they are refreshed, and the page must say
+        # so rather than imply full-index coverage.
+        warnings.append(
+            f"Seed universe: only {len(universe.tickers)} tickers in "
+            f"config/universes/{universe.name}.csv (not the full index). "
+            "Refresh constituents before treating this as a full study; "
+            "see README."
+        )
+    return _Inputs(
+        mode="real",
+        prices=prices,
+        benchmark_prices=benchmark,
+        constituents=universe.constituents,
+        fundamentals_provider=CachedFundamentalsProvider(
+            data_dir / "fundamentals.csv"
+        ),
+        earnings_provider=CachedEarningsProvider(data_dir / "earnings.csv"),
+        universe_name=universe.name,
+        benchmark_ticker=universe.benchmark,
+        min_dollar_volume=universe.min_dollar_volume,
+        variants=variants,
+        universe_size=len(universe.tickers),
+        constituents_as_of=str(universe.as_of),
+        source_note=(
+            "Built from the local data/ cache populated by "
+            "`dipbuyer download-data` (no download during the site "
+            "build). Same engine, analytics, and charts as the local "
+            "viewer; costs modeled, taxes not."
+        ),
+        warnings=warnings,
     )
-    if len(prices) == 0:
-        raise SiteBuildError(f"No cached prices on or before {data_as_of}.")
 
-    # --- Scan (same wiring as `dipbuyer scan`) ---
+
+@lru_cache(maxsize=1)
+def _demo_data():
+    from dipbuyer.demo import make_demo_data
+
+    return make_demo_data()
+
+
+def _demo_inputs(config_dir: Path) -> _Inputs:
+    from dipbuyer.config import load_variants
+    from dipbuyer.demo import DEMO_LABEL
+
+    demo = _demo_data()
+    return _Inputs(
+        mode="demo",
+        prices=demo.prices,
+        benchmark_prices=demo.benchmark_prices,
+        constituents=demo.constituents,
+        fundamentals_provider=demo.fundamentals_provider,
+        earnings_provider=demo.earnings_provider,
+        universe_name=demo.universe_name,
+        benchmark_ticker=demo.benchmark_ticker,
+        min_dollar_volume=demo.min_dollar_volume,
+        variants=load_variants(config_dir / "variants.yaml"),
+        universe_size=int(demo.constituents["ticker"].nunique()),
+        constituents_as_of=str(demo.constituents["as_of"].iloc[0]),
+        source_note=(
+            f"{DEMO_LABEL}. Same demo dataset, engine, analytics, and "
+            "charts as the local viewer's DEMO mode; nothing here is a "
+            "real signal, price, or return."
+        ),
+        warnings=[f"DEMO snapshot: {DEMO_LABEL}."],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Section builders — each is one local page, frozen
+# ---------------------------------------------------------------------------
+
+
+def _today_section(
+    inputs: _Inputs, config: Any, data_as_of: date
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Freeze the local Today page: regime, treemap, cards, table, misses."""
+    from dipbuyer import analytics
+    from dipbuyer.portfolio import regime_exposure, target_weights
+    from dipbuyer.scoring import ranked_candidates, select_candidates
+    from dipbuyer.signals import compute_indicator_frame, snapshot_for_date
+
+    prices = inputs.prices[inputs.prices["date"] <= pd.Timestamp(data_as_of)]
+    benchmark = inputs.benchmark_prices[
+        inputs.benchmark_prices["date"] <= pd.Timestamp(data_as_of)
+    ]
     indicators = compute_indicator_frame(prices, benchmark, config.rsi_period)
-    min_dv = config.min_dollar_volume or universe.min_dollar_volume
-    fundamentals = CachedFundamentalsProvider(data_dir / "fundamentals.csv")
-    earnings = CachedEarningsProvider(data_dir / "earnings.csv")
+    min_dv = config.min_dollar_volume or inputs.min_dollar_volume
     snapshot = snapshot_for_date(
         indicators,
-        universe.constituents,
+        inputs.constituents,
         config,
         min_dv,
         as_of=pd.Timestamp(data_as_of),
-        fundamentals_provider=fundamentals,
-        earnings_provider=earnings,
+        fundamentals_provider=inputs.fundamentals_provider,
+        earnings_provider=inputs.earnings_provider,
     )
     ranked = ranked_candidates(snapshot)
     selected = select_candidates(ranked, config, slots=config.max_positions)
@@ -490,6 +333,7 @@ def build_real_snapshot(
         if len(selected)
         else {}
     )
+    regime = analytics.regime_summary(snapshot, bench_close, exposure)
 
     spark_by_ticker: dict[str, list[float]] = {}
     for ticker, group in prices.sort_values("date").groupby("ticker"):
@@ -507,17 +351,19 @@ def build_real_snapshot(
                 "name": str(row.get("name", ticker)),
                 "sector": str(row.get("sector", "Unknown")),
                 "score": _clean(row.get("score")),
-                "components": {
-                    "stretch": _clean(row.get("stretch_score")),
-                    "context": _clean(row.get("context_score")),
-                    "capitulation": _clean(row.get("capitulation_score")),
-                    "low_risk": _clean(row.get("low_risk_score")),
-                },
+                # Raw component columns, so render can call
+                # analytics.score_components exactly like the viewer.
+                "stretch_score": _clean(row.get("stretch_score")),
+                "context_score": _clean(row.get("context_score")),
+                "capitulation_score": _clean(row.get("capitulation_score")),
+                "low_risk_score": _clean(row.get("low_risk_score")),
                 "close": _clean(row.get("close")),
                 "rsi": _clean(row.get("rsi")),
-                "zscore": _clean(row.get("zscore20")),
+                "zscore20": _clean(row.get("zscore20")),
                 "ret5": _clean(row.get("ret5")),
                 "momentum_6_1": _clean(row.get("momentum_6_1")),
+                "quality_status": str(row.get("quality_status", "unknown")),
+                "earnings_days": _clean(row.get("earnings_days")),
                 "weight": _clean(weight_by_ticker.get(ticker)),
                 "selected": ticker in weight_by_ticker,
                 "reasons": _split_reasons(row.get("explanations")),
@@ -526,88 +372,29 @@ def build_real_snapshot(
             }
         )
 
-    # --- Backtests (main variant + compare set, cache-only) ---
-    cache_start = prices["date"].min().date()
-    effective_start = max(start, cache_start + timedelta(days=WARMUP_CALENDAR_DAYS))
-    if (data_as_of - effective_start).days < 60:
-        raise SiteBuildError(
-            f"Cached history is too short for a backtest snapshot: cache starts "
-            f"{cache_start}, data as-of {data_as_of}, and ~{WARMUP_CALENDAR_DAYS} "
-            "days are needed for indicator warm-up before trading can start. "
-            f"Download more history: dipbuyer download-data --universe {universe.name}"
-        )
-
-    def run_one(name: str):
-        return run_backtest(
-            prices,
-            universe.constituents,
-            variants_by_name[name],
-            universe_name=universe.name,
-            benchmark_ticker=universe.benchmark,
-            benchmark_prices=benchmark,
-            min_dollar_volume=universe.min_dollar_volume,
-            start=effective_start,
-            end=data_as_of,
-            fundamentals_provider=fundamentals,
-            earnings_provider=earnings,
-        )
-
-    main_result = run_one(variant_name)
-    variant_rows: list[dict[str, Any]] = []
-    warnings: list[str] = []
-    for name in compare:
-        result = main_result if name == variant_name else run_one(name)
-        variant_rows.append(
-            {
-                "variant": name,
-                "description": variants_by_name[name].description,
-                "metrics": result.metrics,
-            }
-        )
-        for warning in result.warnings:
-            if warning not in warnings:
-                warnings.append(warning)
-    universe_size = len(universe.tickers)
-    if universe_size < 100:
-        # The shipped constituent lists are small seeds. A CI publish
-        # runs on them until they are refreshed, and the page must say
-        # so rather than imply full-index coverage.
-        warnings.insert(
-            0,
-            f"Seed universe: only {universe_size} tickers in "
-            f"config/universes/{universe.name}.csv (not the full index). "
-            "Refresh constituents before treating this as a full study; "
-            "see README.",
-        )
-    if len(ranked) > MAX_TABLE_CANDIDATES:
-        warnings.append(
-            f"Candidate table shows the top {MAX_TABLE_CANDIDATES} of "
-            f"{len(ranked)} eligible candidates."
-        )
-
-    equity_df = main_result.equity
-    equity_dates = pd.DatetimeIndex(pd.to_datetime(equity_df["date"]))
-    provenance = {
-        "mode": "real",
-        "generated_at": generated_at or _now_iso(),
-        "source_commit": source_commit or "local",
-        "universe_size": universe_size,
-        "data_as_of": data_as_of.isoformat(),
-        "universe": universe.name,
-        "benchmark": universe.benchmark,
-        "variant": config.name,
-        "variant_description": config.description,
-        "config_hash": config.config_hash(),
-        "constituents_as_of": universe.as_of,
-        "backtest_start": equity_dates.min().strftime("%Y-%m-%d"),
-        "backtest_end": equity_dates.max().strftime("%Y-%m-%d"),
-        "compare_variants": compare,
-        "source_note": (
-            "Built locally from cached data/ prices (no download during the "
-            "site build). Scan, backtest, and variant compare use the same "
-            "engine as the CLI; costs modeled, taxes not."
+    section = {
+        "regime": {
+            "label": regime["label"],
+            "benchmark_above_sma200": regime["benchmark_above_sma200"],
+            "benchmark_dist_sma200": _clean(regime["benchmark_dist_sma200"]),
+            "breadth_above_sma200": _clean(regime["breadth_above_sma200"]),
+            "exposure": _clean(regime["exposure"]),
+            "candidates": int(regime["candidates"]),
+            "universe_size": int(regime["universe_size"]),
+        },
+        "candidates": candidates,
+        "ranked_count": int(len(ranked)),
+        "near_misses": _records(
+            analytics.near_misses(snapshot),
+            ["ticker", "name", "sector", "score", "rsi", "zscore20",
+             "missing", "close"],
         ),
-        "warnings": warnings,
+        # Whole-universe rows behind charts.universe_treemap.
+        "treemap_rows": _records(
+            snapshot,
+            ["ticker", "name", "sector", "score", "rsi", "zscore20",
+             "ret5", "eligible", "avg_dollar_volume", "risk_flags"],
+        ),
     }
     summary = {
         "candidate_count": int(len(ranked)),
@@ -616,14 +403,359 @@ def build_real_snapshot(
         "top_ticker": candidates[0]["ticker"] if candidates else None,
         "top_score": candidates[0]["score"] if candidates else None,
     }
-    return _assemble(
-        provenance=provenance,
-        summary=summary,
-        candidates=candidates,
-        backtest_metrics=main_result.metrics,
-        equity=_equity_payload(equity_df),
-        monthly=_monthly_returns(equity_dates, equity_df["equity"].astype(float)),
-        variants=variant_rows,
+    return section, summary
+
+
+def _run_backtest(
+    inputs: _Inputs,
+    config: Any,
+    *,
+    start: date,
+    end: date,
+    split_date: date | None,
+):
+    from dipbuyer.backtest import run_backtest
+
+    return run_backtest(
+        inputs.prices,
+        inputs.constituents,
+        config,
+        universe_name=inputs.universe_name,
+        benchmark_ticker=inputs.benchmark_ticker,
+        benchmark_prices=inputs.benchmark_prices,
+        min_dollar_volume=inputs.min_dollar_volume,
+        start=start,
+        end=end,
+        split_date=split_date,
+        fundamentals_provider=inputs.fundamentals_provider,
+        earnings_provider=inputs.earnings_provider,
+    )
+
+
+@lru_cache(maxsize=16)
+def _demo_backtest(
+    config_dir: str, variant_name: str, start_iso: str, end_iso: str,
+    split_iso: str,
+):
+    """Cached demo backtests: the demo dataset is deterministic, so a
+    repeat local build (and the test suite) need not re-run minutes of
+    identical computation. Real mode is never cached."""
+    inputs = _demo_inputs(Path(config_dir))
+    return _run_backtest(
+        inputs,
+        inputs.variants[variant_name],
+        start=date.fromisoformat(start_iso),
+        end=date.fromisoformat(end_iso),
+        split_date=date.fromisoformat(split_iso) if split_iso else None,
+    )
+
+
+def _backtest_for(
+    inputs: _Inputs,
+    config_dir: Path,
+    variant_name: str,
+    *,
+    start: date,
+    end: date,
+    split_date: date | None,
+):
+    if inputs.mode == "demo":
+        return _demo_backtest(
+            str(config_dir), variant_name, start.isoformat(),
+            end.isoformat(), split_date.isoformat() if split_date else "",
+        )
+    return _run_backtest(
+        inputs, inputs.variants[variant_name],
+        start=start, end=end, split_date=split_date,
+    )
+
+
+def _backtest_section(result: Any) -> dict[str, Any]:
+    """Freeze the local Backtest tear sheet (same payload report.py uses)."""
+    from dipbuyer import analytics
+
+    equity = result.equity
+    monthly = analytics.monthly_returns(equity)
+    monthly_payload = {
+        "years": [int(y) for y in monthly.index],
+        "values": [
+            [_clean(monthly.loc[y, m]) if m in monthly.columns else None
+             for m in range(1, 13)]
+            for y in monthly.index
+        ],
+    }
+    sector = result.sector_exposure
+    if len(sector):
+        sector_dates = pd.DatetimeIndex(sorted(sector["date"].unique()))
+        keep = sector_dates[
+            [i for i in range(len(sector_dates))
+             if i in set(_downsample(
+                 pd.DataFrame({"i": range(len(sector_dates))}),
+                 MAX_COMPARE_POINTS)["i"])]
+        ]
+        sector = sector[sector["date"].isin(keep)]
+    return {
+        "metrics": _clean_metrics(result.metrics),
+        "split_metrics": (
+            {label: _clean_metrics(m)
+             for label, m in result.split_metrics.items()}
+            if result.split_metrics else None
+        ),
+        "equity": _columns(
+            equity,
+            ["date", "equity", "benchmark_equity", "equity_no_cost_approx",
+             "cash", "exposure", "holdings", "turnover", "cumulative_costs"],
+        ),
+        "rolling": _columns(
+            analytics.rolling_stats(equity),
+            ["date", "rolling_sharpe", "rolling_beta",
+             "rolling_volatility", "drawdown"],
+        ),
+        "drawdown_periods": _records(
+            analytics.drawdown_periods(equity, top_n=5),
+            ["rank", "peak_date", "trough_date", "recovery_date", "depth",
+             "peak_equity", "trough_equity", "days_underwater"],
+        ),
+        "monthly_returns": monthly_payload,
+        "yearly_returns": _records(
+            analytics.yearly_returns(equity),
+            ["year", "strategy", "benchmark"],
+        ),
+        "sector_exposure": _columns(
+            sector, ["date", "sector", "weight"], limit=100_000
+        ),
+        "trades": _columns(
+            result.trades,
+            ["ticker", "sector", "entry_date", "exit_date", "pnl",
+             "return_pct", "hold_days", "exit_reason", "score", "rank"],
+            limit=100_000,
+        ),
+        "warnings": list(result.warnings),
+    }
+
+
+def _build_snapshot(
+    inputs: _Inputs,
+    *,
+    config_dir: Path,
+    variant_name: str,
+    compare_variants: list[str],
+    sections: tuple[str, ...],
+    start: date | None,
+    scan_date: date | None,
+    generated_at: str | None,
+    source_commit: str | None,
+) -> dict[str, Any]:
+    if variant_name not in inputs.variants:
+        raise SiteBuildError(
+            f"Unknown variant {variant_name!r}. "
+            f"Available: {sorted(inputs.variants)}"
+        )
+    unknown = [n for n in compare_variants if n not in inputs.variants]
+    if unknown:
+        raise SiteBuildError(
+            f"Unknown compare variant(s) {unknown}. "
+            f"Available: {sorted(inputs.variants)}"
+        )
+    config = inputs.variants[variant_name]
+    data_as_of = scan_date or inputs.prices["date"].max().date()
+
+    # Backtest window: same defaults as the local viewer controls —
+    # demo starts after ~320 sessions of warm-up, real from 2015 (the
+    # engine uses earlier cached history as indicator warm-up only).
+    all_dates = pd.DatetimeIndex(sorted(inputs.prices["date"].unique()))
+    if start is None:
+        if inputs.mode == "demo":
+            start = all_dates[min(320, max(0, len(all_dates) - 60))].date()
+        else:
+            start = date(2015, 1, 1)
+    end = data_as_of
+    if (end - max(start, all_dates[0].date())).days < 60 and (
+        "backtest" in sections or "compare" in sections
+    ):
+        raise SiteBuildError(
+            f"History is too short for a backtest snapshot: data starts "
+            f"{all_dates[0].date()}, as-of {end}, start {start}. "
+            "Download more history first: "
+            f"dipbuyer download-data --universe {inputs.universe_name}"
+        )
+    # Local viewer defaults to an in/out-of-sample split at the midpoint.
+    split_date = start + (end - start) / 2 if start < end else None
+
+    warnings = list(inputs.warnings)
+    summary: dict[str, Any] = {
+        "candidate_count": None,
+        "selected_count": None,
+        "regime_exposure": None,
+        "top_ticker": None,
+        "top_score": None,
+    }
+    today = backtest = compare = None
+    backtest_window: tuple[str, str] | None = None
+
+    if "today" in sections:
+        today, today_summary = _today_section(inputs, config, data_as_of)
+        summary.update(today_summary)
+        if today["ranked_count"] > MAX_TABLE_CANDIDATES:
+            warnings.append(
+                f"Candidate table shows the top {MAX_TABLE_CANDIDATES} of "
+                f"{today['ranked_count']} eligible candidates."
+            )
+
+    results: dict[str, Any] = {}
+
+    def result_for(name: str):
+        if name not in results:
+            results[name] = _backtest_for(
+                inputs, config_dir, name,
+                start=start, end=end, split_date=split_date,
+            )
+            for warning in results[name].warnings:
+                if warning not in warnings:
+                    warnings.append(warning)
+        return results[name]
+
+    if "backtest" in sections:
+        main_result = result_for(variant_name)
+        backtest = _backtest_section(main_result)
+        equity_dates = pd.DatetimeIndex(
+            pd.to_datetime(main_result.equity["date"])
+        )
+        backtest_window = (
+            equity_dates.min().strftime("%Y-%m-%d"),
+            equity_dates.max().strftime("%Y-%m-%d"),
+        )
+
+    if "compare" in sections:
+        variant_rows = []
+        for name in compare_variants:
+            result = result_for(name)
+            variant_rows.append(
+                {
+                    "variant": name,
+                    "description": inputs.variants[name].description,
+                    "metrics": _clean_metrics(result.metrics),
+                    "split_metrics": (
+                        {label: _clean_metrics(m)
+                         for label, m in result.split_metrics.items()}
+                        if result.split_metrics else None
+                    ),
+                    "equity": _columns(
+                        result.equity,
+                        ["date", "equity", "benchmark_equity"],
+                        limit=MAX_COMPARE_POINTS,
+                    ),
+                }
+            )
+            if backtest_window is None:
+                dates = pd.DatetimeIndex(pd.to_datetime(result.equity["date"]))
+                backtest_window = (
+                    dates.min().strftime("%Y-%m-%d"),
+                    dates.max().strftime("%Y-%m-%d"),
+                )
+        compare = {"variants": variant_rows}
+
+    full = sections == ALL_SECTIONS
+    if not full:
+        warnings.append(
+            "Partial snapshot: only the "
+            + ", ".join(sections)
+            + " section(s) were run (local subset). The published page "
+            "is the full workflow; do not read this as the complete study."
+        )
+
+    provenance = {
+        "mode": inputs.mode,
+        "generated_at": generated_at or _now_iso(),
+        "source_commit": source_commit or "local",
+        "sections": list(sections),
+        "full_workflow": full,
+        "universe_size": inputs.universe_size,
+        "data_as_of": data_as_of.isoformat(),
+        "universe": inputs.universe_name,
+        "benchmark": inputs.benchmark_ticker,
+        "variant": config.name,
+        "variant_description": config.description,
+        "config_hash": config.config_hash(),
+        "constituents_as_of": inputs.constituents_as_of,
+        "backtest_start": backtest_window[0] if backtest_window else None,
+        "backtest_end": backtest_window[1] if backtest_window else None,
+        "compare_variants": compare_variants if "compare" in sections else [],
+        "source_note": inputs.source_note,
+        "warnings": warnings,
+    }
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "provenance": provenance,
+        "summary": summary,
+        "today": today,
+        "backtest": backtest,
+        "compare": compare,
+    }
+
+
+def build_demo_snapshot(
+    generated_at: str | None = None,
+    source_commit: str | None = None,
+    *,
+    config_dir: str | Path | None = None,
+    variant_name: str = "C",
+    compare_variants: list[str] | None = None,
+    sections: Any = None,
+    start: date | None = None,
+) -> dict[str, Any]:
+    """Snapshot of the local viewer's DEMO mode (``demo.make_demo_data``).
+
+    Explicit fallback for layout/pipeline checks when no real data has
+    been downloaded yet — never the publish default. Deterministic:
+    same inputs -> identical snapshot.
+    """
+    from dipbuyer.config import default_config_dir
+
+    config_path = Path(config_dir) if config_dir else default_config_dir()
+    return _build_snapshot(
+        _demo_inputs(config_path),
+        config_dir=config_path,
+        variant_name=variant_name,
+        compare_variants=list(compare_variants or DEFAULT_COMPARE_VARIANTS),
+        sections=normalize_sections(sections),
+        start=start,
+        scan_date=None,
+        generated_at=generated_at,
+        source_commit=source_commit,
+    )
+
+
+def build_real_snapshot(
+    *,
+    config_dir: str | Path,
+    data_dir: str | Path,
+    universe_name: str = "sp500",
+    variant_name: str = "C",
+    compare_variants: list[str] | None = None,
+    sections: Any = None,
+    start: date | None = None,
+    scan_date: date | None = None,
+    generated_at: str | None = None,
+    source_commit: str | None = None,
+) -> dict[str, Any]:
+    """Snapshot from cached prices in ``data_dir`` (download-data first).
+
+    Cache-only: missing prices raise ``SiteBuildError`` with the
+    download command instead of inventing numbers. ``sections`` picks
+    a local subset; the publish workflow runs the full set.
+    """
+    config_path = Path(config_dir)
+    return _build_snapshot(
+        _real_inputs(config_path, Path(data_dir), universe_name),
+        config_dir=config_path,
+        variant_name=variant_name,
+        compare_variants=list(compare_variants or DEFAULT_COMPARE_VARIANTS),
+        sections=normalize_sections(sections),
+        start=start,
+        scan_date=scan_date,
+        generated_at=generated_at,
+        source_commit=source_commit,
     )
 
 
@@ -633,9 +765,9 @@ def write_site(snapshot: dict[str, Any], out_dir: str | Path) -> list[Path]:
     Exactly three files: ``index.html``, ``snapshot.json``, and an
     empty ``.nojekyll`` (tells GitHub Pages branch publishing to serve
     the files as-is instead of running them through Jekyll). Nothing
-    else in the directory is touched or deleted, so pointing this at a
-    folder with other files in it is safe; the publish workflow builds
-    into a clean directory, so ``gh-pages`` ends up with only these.
+    else in the directory is touched or deleted; the publish workflow
+    builds into a clean directory, so ``gh-pages`` ends up with only
+    these.
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -644,14 +776,15 @@ def write_site(snapshot: dict[str, Any], out_dir: str | Path) -> list[Path]:
     nojekyll_path = out / ".nojekyll"
     index_path.write_text(render_html(snapshot), encoding="utf-8")
     json_path.write_text(
-        json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+        json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n",
+        encoding="utf-8",
     )
     nojekyll_path.write_text("", encoding="utf-8")
     return [index_path, json_path, nojekyll_path]
 
 
 # ---------------------------------------------------------------------------
-# HTML rendering: one self-contained file, inline CSS + SVG, no JavaScript
+# HTML rendering: frozen local pages, Plotly figures embedded once
 # ---------------------------------------------------------------------------
 
 
@@ -674,101 +807,28 @@ def _int(value: float | None) -> str:
     return "n/a" if value is None else f"{value:,.0f}"
 
 
-def _svg_sparkline(values: list[float], label: str) -> str:
-    clean = [float(v) for v in values if v is not None and math.isfinite(float(v))]
-    if len(clean) < 2:
-        return '<span class="muted">no chart</span>'
-    lo, hi = min(clean), max(clean)
-    span = (hi - lo) or 1.0
-    width, height, pad = 120.0, 36.0, 3.0
-    points = " ".join(
-        f"{pad + i * (width - 2 * pad) / (len(clean) - 1):.1f},"
-        f"{height - pad - (v - lo) / span * (height - 2 * pad):.1f}"
-        for i, v in enumerate(clean)
-    )
-    last_x = width - pad
-    last_y = height - pad - (clean[-1] - lo) / span * (height - 2 * pad)
-    return (
-        f'<svg class="spark" viewBox="0 0 120 36" role="img" '
-        f'aria-label="{_esc(label)}">'
-        f'<polyline points="{points}" fill="none" stroke="currentColor" '
-        f'stroke-width="1.8" stroke-linejoin="round"/>'
-        f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="2.6" fill="currentColor"/>'
-        "</svg>"
-    )
+class _FigureEmbedder:
+    """Embed Plotly figures; the JS library rides along exactly once.
 
+    Same approach as report.tearsheet_html. No CDN: a frozen snapshot
+    must not change (or break) when a CDN does, and must work offline.
+    """
 
-def _svg_chart(
-    series: list[tuple[str, list[float | None], str]],
-    dates: list[str],
-    *,
-    y_format: str = "number",
-    area_first: bool = False,
-    label: str = "chart",
-) -> str:
-    """Inline SVG line chart. Series: (name, values, css class)."""
-    all_values = [v for _, values, _ in series for v in values if v is not None]
-    if len(all_values) < 2 or not dates:
-        return '<p class="muted">Not enough data to chart.</p>'
-    lo, hi = min(all_values), max(all_values)
-    if area_first:  # drawdown: always include the 0% waterline
-        hi = max(hi, 0.0)
-    pad_value = (hi - lo) * 0.06 or 1.0
-    lo -= pad_value
-    hi += pad_value
-    left, right, top, bottom = 58.0, 712.0, 14.0, 232.0
+    def __init__(self) -> None:
+        self._first = True
 
-    def x_at(i: int, n: int) -> float:
-        return left + (right - left) * (i / max(n - 1, 1))
-
-    def y_at(v: float) -> float:
-        return bottom - (v - lo) / (hi - lo) * (bottom - top)
-
-    def fmt(v: float) -> str:
-        return f"{v * 100:.0f}%" if y_format == "pct" else f"{v:,.0f}"
-
-    parts = [
-        f'<svg class="chart" viewBox="0 0 720 260" role="img" aria-label="{_esc(label)}">'
-    ]
-    for frac in (0.0, 0.5, 1.0):
-        value = lo + frac * (hi - lo)
-        y = y_at(value)
-        parts.append(
-            f'<line x1="{left}" y1="{y:.1f}" x2="{right}" y2="{y:.1f}" class="grid"/>'
-            f'<text x="{left - 6:.0f}" y="{y + 4:.1f}" class="axis" '
-            f'text-anchor="end">{_esc(fmt(value))}</text>'
+    def html(self, fig: Any, takeaway: str = "") -> str:
+        fragment = fig.to_html(
+            full_html=False,
+            include_plotlyjs=self._first,
+            config={"responsive": True, "displaylogo": False},
         )
-    if lo < 0 < hi:
-        y = y_at(0.0)
-        parts.append(
-            f'<line x1="{left}" y1="{y:.1f}" x2="{right}" y2="{y:.1f}" class="zero"/>'
+        self._first = False
+        caption = (
+            f'<p class="takeaway"><strong>Takeaway:</strong> {_esc(takeaway)}</p>'
+            if takeaway else ""
         )
-    for s_idx, (_name, values, css_class) in enumerate(series):
-        pts = [
-            (x_at(i, len(values)), y_at(v))
-            for i, v in enumerate(values)
-            if v is not None
-        ]
-        if len(pts) < 2:
-            continue
-        points = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-        if area_first and s_idx == 0:
-            zero_y = y_at(0.0)
-            area_points = (
-                f"{pts[0][0]:.1f},{zero_y:.1f} " + points
-                + f" {pts[-1][0]:.1f},{zero_y:.1f}"
-            )
-            parts.append(f'<polygon points="{area_points}" class="area-dd"/>')
-        parts.append(
-            f'<polyline points="{points}" fill="none" class="{css_class}" '
-            'stroke-width="2.2" stroke-linejoin="round"/>'
-        )
-    parts.append(
-        f'<text x="{left:.0f}" y="252" class="axis">{_esc(dates[0])}</text>'
-        f'<text x="{right:.0f}" y="252" class="axis" text-anchor="end">'
-        f"{_esc(dates[-1])}</text></svg>"
-    )
-    return "".join(parts)
+        return f'<div class="figure">{fragment}</div>{caption}'
 
 
 _CSS = """
@@ -808,22 +868,14 @@ letter-spacing:.05em}
 @media(min-width:720px){.cards{grid-template-columns:1fr 1fr}}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;
 padding:14px;box-shadow:var(--shadow)}
-.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .rank{color:var(--muted);font-weight:700}
 .ticker{font-size:1.2rem;font-weight:800;letter-spacing:.01em}
-.score{font-size:1.5rem;font-weight:800;color:var(--accent);text-align:right}
-.score .of{font-size:.8rem;color:var(--muted);font-weight:600}
 .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;
 padding:2px 10px;font-size:.8rem;font-weight:700}
 @media(prefers-color-scheme:dark){.badge{color:#0b1520}}
-.spark{width:120px;height:36px;color:var(--accent);flex:none}
-.card-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.bars{margin:10px 0}
-.bar-row{display:grid;grid-template-columns:104px 1fr 44px;gap:8px;align-items:center;
-font-size:.86rem;margin:4px 0}
-.bar-track{background:var(--chip);border-radius:6px;height:12px;overflow:hidden}
-.bar-fill{background:var(--accent);height:100%;border-radius:6px}
-.bar-fill.alt{background:var(--accent2)}
+.figure{background:var(--surface);border:1px solid var(--border);
+border-radius:12px;padding:6px;margin:10px 0;overflow-x:auto}
+.takeaway{color:var(--muted);font-size:.92rem;margin:.2em 0 1em}
 ul.reasons,ul.flags{margin:.4em 0;padding-left:1.2em}
 ul.flags{color:var(--muted)}
 details{background:var(--surface);border:1px solid var(--border);border-radius:12px;
@@ -836,404 +888,565 @@ white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
 thead th{color:var(--muted);font-size:.82rem;text-transform:uppercase;
 letter-spacing:.04em}
-td.heat{border-radius:4px;font-variant-numeric:tabular-nums}
-.chart{width:100%;height:auto;background:var(--surface);
-border:1px solid var(--border);border-radius:12px}
-.grid{stroke:var(--border);stroke-width:1}
-.zero{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
-.axis{fill:var(--muted);font-size:13px}
-.line-strategy{stroke:var(--accent)}
-.line-bench{stroke:var(--accent2);stroke-dasharray:7 5}
-.line-dd{stroke:var(--accent2)}
-.area-dd{fill:var(--accent2);opacity:.22}
-.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:.92rem;margin:6px 0}
-.swatch{display:inline-block;width:22px;height:0;border-top:3px solid var(--accent);
-vertical-align:middle;margin-right:6px}
-.swatch.bench{border-top:3px dashed var(--accent2)}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
 dt{font-weight:700}dd{margin:0}
 footer{margin-top:36px;border-top:1px solid var(--border);padding-top:14px;
 color:var(--muted);font-size:.9rem}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media print{body{background:#fff;color:#000}.nav{display:none}
-.card,.kpi,details,.chart{box-shadow:none;break-inside:avoid}
+.card,.kpi,details,.figure{box-shadow:none;break-inside:avoid}
 main{max-width:none}a{color:#000;text-decoration:none}}
 """
 
 
-def _heat_style(value: float | None, scale: float = 0.08) -> str:
-    """Blue = positive, orange = negative; the signed number is always
-    shown too, so color is never the only encoding."""
-    if value is None or value == 0:
-        return ""
-    alpha = min(abs(value) / scale, 1.0) * 0.5
-    rgb = "0,114,178" if value > 0 else "213,94,0"
-    return f' style="background:rgba({rgb},{alpha:.2f})"'
+def _generic_table(
+    rows: list[dict[str, Any]], columns: list[tuple[str, str, str]]
+) -> str:
+    """HTML table from records; columns are (key, label, kind)."""
+    if not rows:
+        return '<p class="muted">No data.</p>'
+
+    def fmt(kind: str, value: Any) -> str:
+        if value is None:
+            return "n/a"
+        if kind == "pct":
+            return _pct(float(value), signed=True)
+        if kind == "pct1":
+            return _pct(float(value))
+        if kind == "int":
+            return _int(float(value))
+        if kind == "num1":
+            return _num(float(value), 1)
+        if kind == "num":
+            return _num(float(value))
+        return _esc(value)
+
+    header = "".join(f"<th>{_esc(label)}</th>" for _k, label, _kind in columns)
+    body = "".join(
+        "<tr>" + "".join(
+            f"<td>{fmt(kind, row.get(key))}</td>"
+            for key, _label, kind in columns
+        ) + "</tr>"
+        for row in rows
+    )
+    return (
+        '<div class="table-wrap"><table><thead><tr>' + header
+        + "</tr></thead><tbody>" + body + "</tbody></table></div>"
+    )
 
 
-def _component_bars(components: dict[str, float | None]) -> str:
-    labels = [
-        ("stretch", "Stretch", ""),
-        ("context", "Context", ""),
-        ("capitulation", "Capitulation", " alt"),
-        ("low_risk", "Low risk", ""),
-    ]
-    rows = []
-    for key, label, alt in labels:
-        value = components.get(key)
-        width = 0.0 if value is None else max(0.0, min(1.0, value)) * 100
-        rows.append(
-            f'<div class="bar-row"><span>{label}</span>'
-            f'<span class="bar-track"><span class="bar-fill{alt}" '
-            f'style="display:block;width:{width:.0f}%"></span></span>'
-            f"<span>{_pct(value, 0)}</span></div>"
-        )
-    return '<div class="bars">' + "".join(rows) + "</div>"
+def _candidate_card(candidate: dict[str, Any], embed: _FigureEmbedder) -> str:
+    from dipbuyer import analytics, charts
 
-
-def _candidate_card(candidate: dict[str, Any]) -> str:
-    badge = ""
-    if candidate.get("selected"):
-        weight = _pct(candidate.get("weight"))
-        badge = f' <span class="badge">selected · target {weight}</span>'
+    ticker = candidate.get("ticker")
+    badge = (
+        f' <span class="badge">selected · target '
+        f'{_pct(candidate.get("weight"))}</span>'
+        if candidate.get("selected") else ""
+    )
     reasons = "".join(f"<li>{_esc(r)}</li>" for r in candidate.get("reasons", []))
     flags = "".join(f"<li>{_esc(f)}</li>" for f in candidate.get("flags", []))
     flags_html = (
         f'<p class="small muted">Risk flags</p><ul class="flags">{flags}</ul>'
         if flags else ""
     )
+    gauge = embed.html(charts.score_gauge(candidate.get("score") or 0.0, ticker))
+    spark = embed.html(
+        charts.sparkline(pd.Series(candidate.get("sparkline", [])),
+                         "Last 60 closes")
+    )
+    components = embed.html(
+        charts.component_bars(
+            analytics.score_components(candidate),
+            f"What makes {ticker}'s score?",
+        ),
+        "Stretch is the panic itself; context says whether it is a good "
+        "stock; capitulation and low-risk break ties.",
+    )
     return f"""
 <article class="card">
-  <div class="card-top">
-    <div>
-      <div><span class="rank">#{_esc(candidate.get('rank'))}</span>
-      <span class="ticker">{_esc(candidate.get('ticker'))}</span>{badge}</div>
-      <div class="muted small">{_esc(candidate.get('name'))} ·
-      {_esc(candidate.get('sector'))}</div>
-      <div class="small">Close {_num(candidate.get('close'))} ·
-      RSI(2) {_num(candidate.get('rsi'), 1)} ·
-      z {_num(candidate.get('zscore'))} ·
-      5-day {_pct(candidate.get('ret5'), 1, signed=True)} ·
-      6-1 momentum {_pct(candidate.get('momentum_6_1'), 0, signed=True)}</div>
-    </div>
-    <div>
-      <div class="score">{_num(candidate.get('score'), 1)}<span class="of"> /100</span></div>
-      {_svg_sparkline(candidate.get('sparkline', []),
-                      f"60-day price sparkline for {candidate.get('ticker')}")}
-      <div class="muted small" style="text-align:right">last 60 sessions</div>
-    </div>
-  </div>
-  {_component_bars(candidate.get('components', {}))}
+  <div><span class="rank">#{_esc(candidate.get('rank'))}</span>
+  <span class="ticker">{_esc(ticker)}</span>{badge}</div>
+  <div class="muted small">{_esc(candidate.get('name'))} ·
+  {_esc(candidate.get('sector'))}</div>
+  <div class="small">Close {_num(candidate.get('close'))} ·
+  RSI(2) {_num(candidate.get('rsi'), 1)} ·
+  z {_num(candidate.get('zscore20'))} ·
+  5-day {_pct(candidate.get('ret5'), 1, signed=True)} ·
+  6-1 momentum {_pct(candidate.get('momentum_6_1'), 0, signed=True)} ·
+  quality {_esc(candidate.get('quality_status'))}</div>
+  {gauge}{spark}
   <ul class="reasons">{reasons}</ul>
   {flags_html}
+  {components}
 </article>"""
 
 
-def _candidates_table(candidates: list[dict[str, Any]]) -> str:
-    rows = []
-    for c in candidates:
-        rows.append(
-            "<tr>"
-            f"<td>{_esc(c.get('rank'))}</td><td><strong>{_esc(c.get('ticker'))}</strong></td>"
-            f"<td>{_num(c.get('score'), 1)}</td><td>{_num(c.get('rsi'), 1)}</td>"
-            f"<td>{_num(c.get('zscore'))}</td>"
-            f"<td>{_pct(c.get('ret5'), 1, signed=True)}</td>"
-            f"<td>{_pct(c.get('momentum_6_1'), 0, signed=True)}</td>"
-            f"<td>{_esc(c.get('sector'))}</td>"
-            f"<td>{'yes' if c.get('selected') else '—'}</td></tr>"
+def _today_html(today: dict[str, Any], embed: _FigureEmbedder) -> str:
+    from dipbuyer import charts
+
+    regime = today["regime"]
+    candidates = today["candidates"]
+    selected = [c for c in candidates if c.get("selected")][:10]
+    breadth = (
+        _pct(regime.get("breadth_above_sma200"), 0)
+        if regime.get("breadth_above_sma200") is not None else "unknown"
+    )
+    bench_dist = (
+        _pct(regime.get("benchmark_dist_sma200"), signed=True)
+        if regime.get("benchmark_dist_sma200") is not None else "unknown"
+    )
+    treemap = embed.html(
+        charts.universe_treemap(pd.DataFrame(today["treemap_rows"]), "score"),
+        "Each tile is a stock (size = liquidity), grouped by sector. "
+        "Blue, starred tiles are today's candidates; a whole blue sector "
+        "block means sector-wide panic, which is riskier than one stock.",
+    )
+    if selected:
+        cards = (
+            '<div class="cards">'
+            + "".join(_candidate_card(c, embed) for c in selected)
+            + "</div>"
         )
-    return (
-        '<div class="table-wrap"><table><thead><tr><th>Rank</th><th>Ticker</th>'
-        "<th>Score</th><th>RSI(2)</th><th>z</th><th>5-day</th><th>6-1 mom</th>"
-        "<th>Sector</th><th>Selected</th></tr></thead><tbody>"
-        + "".join(rows)
-        + "</tbody></table></div>"
+    else:
+        cards = (
+            "<p><strong>No eligible candidates today.</strong> Cash is a "
+            "position — check the near misses below for tomorrow's "
+            "watchlist.</p>"
+        )
+    ranked_table = _generic_table(
+        candidates,
+        [("rank", "Rank", "int"), ("ticker", "Ticker", "text"),
+         ("name", "Name", "text"), ("sector", "Sector", "text"),
+         ("score", "Score", "num1"), ("close", "Close", "num"),
+         ("rsi", "RSI(2)", "num1"), ("zscore20", "z", "num"),
+         ("ret5", "5-day", "pct"), ("quality_status", "Quality", "text"),
+         ("earnings_days", "Earnings (days)", "num1"),
+         ("selected", "Selected", "text")],
     )
-
-
-def _monthly_heatmap(monthly: list[dict[str, Any]]) -> str:
-    if not monthly:
-        return '<p class="muted">No monthly returns to show.</p>'
-    header = "".join(
-        f"<th>{m}</th>"
-        for m in ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Year"]
+    misses = today["near_misses"]
+    misses_html = (
+        _generic_table(
+            misses,
+            [("ticker", "Ticker", "text"), ("name", "Name", "text"),
+             ("sector", "Sector", "text"), ("score", "Score", "num1"),
+             ("rsi", "RSI(2)", "num1"), ("zscore20", "z", "num"),
+             ("missing", "Missing", "text"), ("close", "Close", "num")],
+        )
+        + '<p class="takeaway"><strong>Takeaway:</strong> these teach the '
+        "rules — and are tomorrow's likely candidates if the missing "
+        "piece arrives.</p>"
+        if misses
+        else "<p>No near misses today: nothing is one filter/trigger away.</p>"
     )
-    rows = []
-    for row in monthly:
-        cells = [f"<td><strong>{_esc(row['year'])}</strong></td>"]
-        for value in [*row["months"], row["total"]]:
-            text = "·" if value is None else _pct(value, 1, signed=True)
-            cells.append(f'<td class="heat"{_heat_style(value)}>{text}</td>')
-        rows.append("<tr>" + "".join(cells) + "</tr>")
-    return (
-        '<div class="table-wrap"><table><thead><tr><th>Year</th>'
-        + header
-        + "</tr></thead><tbody>"
-        + "".join(rows)
-        + "</tbody></table></div>"
-    )
+    return f"""
+<h2 id="today">Today — what did the scanner find, and why?</h2>
+<h3>{_esc(regime.get('label'))}</h3>
+<div class="kpis">
+<div class="kpi"><div class="label">Exposure dial</div>
+<div class="value">{_pct(regime.get('exposure'), 0)}</div>
+<div class="sub">halved below the 200-day average</div></div>
+<div class="kpi"><div class="label">Breadth above 200-day</div>
+<div class="value">{breadth}</div><div class="sub">of the universe</div></div>
+<div class="kpi"><div class="label">Eligible candidates</div>
+<div class="value">{_esc(regime.get('candidates'))}</div>
+<div class="sub">of {_esc(regime.get('universe_size'))} stocks</div></div>
+<div class="kpi"><div class="label">Benchmark vs 200-day</div>
+<div class="value">{bench_dist}</div><div class="sub">trend distance</div></div>
+</div>
+{treemap}
+<h3>Top candidates ({len(selected)} shown)</h3>
+{cards}
+<details><summary>Ranked list ({len(candidates)} shown)</summary>
+{ranked_table}
+<p class="small muted">Rank is relative to peers today — a high score on
+a calm day is not the same as a panic-day signal.</p></details>
+<h3>Near misses — failing exactly one thing</h3>
+{misses_html}
+"""
 
 
-def _variants_table(variants: list[dict[str, Any]]) -> str:
-    if not variants:
-        return '<p class="muted">No variant comparison in this snapshot.</p>'
-    columns: list[tuple[str, str, str]] = [
-        ("cagr", "CAGR", "pct"),
-        ("sharpe", "Sharpe", "num"),
-        ("max_drawdown", "Max DD", "pct"),
-        ("win_rate", "Win rate", "pct"),
-        ("expectancy_per_trade", "Expect./trade", "pct"),
-        ("num_trades", "Trades", "int"),
-        ("avg_exposure", "Avg exposure", "pct"),
-        ("rank_ic", "Rank IC", "num3"),
+def _backtest_html(
+    backtest: dict[str, Any], prov: dict[str, Any], embed: _FigureEmbedder
+) -> str:
+    from dipbuyer import analytics, charts, report
+
+    equity = _frame(backtest["equity"])
+    trades = _frame(backtest["trades"])
+    periods = _frame(backtest["drawdown_periods"])
+    monthly_payload = backtest["monthly_returns"]
+    monthly = pd.DataFrame(
+        monthly_payload["values"],
+        index=monthly_payload["years"],
+        columns=range(1, 13),
+    ) if monthly_payload["years"] else pd.DataFrame()
+    yearly = pd.DataFrame(backtest["yearly_returns"])
+    variant = prov.get("variant")
+
+    figures = [
+        (charts.equity_chart(
+            equity, benchmark_name=str(prov.get("benchmark")),
+            variant_name=f"Variant {variant}", drawdown_periods=periods),
+         "Blue must beat grey dashed after costs; the dotted line shows "
+         "what friction ate. Red bands are the five worst drawdowns."),
+        (charts.underwater_chart(equity),
+         "Depth and duration below the peak — the pain you would have "
+         "had to sit through without quitting."),
+        (charts.rolling_chart(_frame(backtest["rolling"])),
+         "Steady lines = robust; Sharpe that only existed in one regime, "
+         "or beta drifting far from expectation, is a warning."),
+        (charts.monthly_heatmap(monthly, "Which months made or lost money?"),
+         "Blue clusters in calm markets and deep orange in crashes would "
+         "mean the strategy is secretly long beta."),
+        (charts.yearly_bars(yearly),
+         "One heroic year carrying everything is luck until proven "
+         "otherwise."),
+        (charts.sector_area_chart(_frame(backtest["sector_exposure"])),
+         "Cash (pale) is idle capital made visible; one sector "
+         "dominating means correlated dip risk."),
+        (charts.holdings_turnover_chart(equity),
+         "Short holds mean high turnover — costs and taxes matter more "
+         "than the model suggests."),
+        (charts.trade_pnl_histogram(trades),
+         "Expectancy (dashed) is the average trade; win rate alone says "
+         "nothing about size of wins vs losses."),
+        (charts.trade_log_chart(trades),
+         "Clusters of losses in one period point at regime risk, not "
+         "bad luck per trade."),
+        (charts.exit_reason_chart(trades),
+         "Most exits should be bounces (close above SMA5 / RSI "
+         "recovered); many disaster stops means entries are knives."),
+        (charts.hold_return_scatter(trades),
+         "If returns decay with hold length, the time stop is doing "
+         "its job."),
+        (charts.contribution_chart(
+            analytics.trade_contribution(trades, "ticker"), "ticker"),
+         "One ticker carrying the P&amp;L is concentration, not edge."),
+        (charts.contribution_chart(
+            analytics.trade_contribution(trades, "sector"), "sector"),
+         "Sector concentration shows where correlated panics hit."),
     ]
-    # Percentile shading per column: read the table as a landscape
-    # (a plateau of good cells), not a leaderboard (one glowing cell
-    # is usually curve-fit). Higher is better for every shaded column;
-    # max drawdown is negative, so closer to zero shades darker.
-    shaded = {"cagr", "sharpe", "max_drawdown", "win_rate",
-              "expectancy_per_trade", "rank_ic"}
-    ranks: dict[str, dict[int, float]] = {}
-    for key, _label, _kind in columns:
-        if key not in shaded:
-            continue
-        values = sorted(
-            (v["metrics"].get(key), i)
-            for i, v in enumerate(variants)
-            if v["metrics"].get(key) is not None
+    figures_html = "".join(embed.html(fig, takeaway) for fig, takeaway in figures)
+
+    periods_html = ""
+    if len(periods):
+        periods_html = "<h3>Worst drawdown periods</h3>" + _generic_table(
+            backtest["drawdown_periods"],
+            [("rank", "Rank", "int"), ("peak_date", "Peak", "text"),
+             ("trough_date", "Trough", "text"),
+             ("recovery_date", "Recovery", "text"),
+             ("depth", "Depth", "pct"),
+             ("days_underwater", "Days underwater", "int")],
         )
-        ranks[key] = {
-            i: (pos / max(len(values) - 1, 1)) for pos, (_val, i) in enumerate(values)
-        }
+    split_html = ""
+    if backtest.get("split_metrics"):
+        rows = [
+            {"sample": label, **metrics}
+            for label, metrics in backtest["split_metrics"].items()
+        ]
+        split_html = (
+            "<h3>In-sample vs out-of-sample</h3>"
+            + _generic_table(
+                rows,
+                [("sample", "Sample", "text"), ("cagr", "CAGR", "pct"),
+                 ("sharpe", "Sharpe", "num"),
+                 ("max_drawdown", "Max DD", "pct"),
+                 ("expectancy_per_trade", "Expect./trade", "pct"),
+                 ("num_trades", "Trades", "int")],
+            )
+            + '<p class="takeaway"><strong>Takeaway:</strong> '
+            "out-of-sample is the honest half. A big in-sample edge that "
+            "vanishes out-of-sample is overfitting.</p>"
+        )
+    recent = backtest["trades"]
+    recent_rows = [
+        {col: values[i] for col, values in recent.items()}
+        for i in range(max(0, len(recent.get("ticker", [])) - 15),
+                       len(recent.get("ticker", [])))
+    ] if recent.get("ticker") else []
+    recent_html = (
+        "<details><summary>Recent trades</summary>"
+        + _generic_table(
+            recent_rows,
+            [("ticker", "Ticker", "text"), ("sector", "Sector", "text"),
+             ("entry_date", "Entry", "text"), ("exit_date", "Exit", "text"),
+             ("pnl", "P&amp;L", "num"), ("return_pct", "Return", "pct"),
+             ("hold_days", "Hold (days)", "int"),
+             ("exit_reason", "Exit reason", "text")],
+        )
+        + "</details>"
+        if recent_rows else ""
+    )
+    return f"""
+<h2 id="backtest">Backtest tear sheet — variant {_esc(variant)}</h2>
+<p class="muted">{_esc(prov.get('backtest_start'))} to
+{_esc(prov.get('backtest_end'))}. Signal at the close, fill at the next
+open, costs included. Always read the strategy next to the do-nothing
+benchmark. This is the same tear sheet the local viewer shows and
+exports as standalone HTML.</p>
+<h3>Headline metrics vs doing nothing</h3>
+<div class="table-wrap">{report._metrics_table(backtest['metrics'])}</div>
+{figures_html}
+{periods_html}
+{split_html}
+{recent_html}
+"""
 
-    def fmt(kind: str, value: float | None) -> str:
-        if kind == "pct":
-            return _pct(value)
-        if kind == "int":
-            return _int(value)
-        if kind == "num3":
-            return _num(value, 3)
-        return _num(value)
 
-    header = "".join(f"<th>{label}</th>" for _k, label, _kind in columns)
-    rows = []
-    for i, variant in enumerate(variants):
-        cells = [f"<td><strong>{_esc(variant['variant'])}</strong></td>"]
-        for key, _label, kind in columns:
-            value = variant["metrics"].get(key)
-            style = ""
-            if key in ranks and i in ranks[key]:
-                alpha = ranks[key][i] * 0.45
-                style = f' style="background:rgba(0,114,178,{alpha:.2f})"'
-            cells.append(f'<td class="heat"{style}>{fmt(kind, value)}</td>')
-        rows.append("<tr>" + "".join(cells) + "</tr>")
+def _compare_html(compare: dict[str, Any], embed: _FigureEmbedder) -> str:
+    from dipbuyer import analytics, charts
+
+    variants = compare["variants"]
+    metrics_by_variant = {v["variant"]: v["metrics"] for v in variants}
+    equity_by_variant = {
+        v["variant"]: _frame(v["equity"]) for v in variants
+    }
+    figures_html = "".join([
+        embed.html(
+            charts.small_multiples_equity(equity_by_variant),
+            "Same axes, same benchmark: judge the path (drawdowns, flat "
+            "stretches), not just the endpoint."),
+        embed.html(
+            charts.risk_return_scatter(metrics_by_variant),
+            "Up-and-left is better. A variant far from its siblings is "
+            "suspicious until it survives out-of-sample."),
+        embed.html(
+            charts.metrics_heatmap(
+                analytics.metrics_percentiles(metrics_by_variant),
+                metrics_by_variant),
+            "No variant wins everything. Prefer the one that is never "
+            "terrible over the one that is best once."),
+    ])
+    rows = [
+        {"variant": v["variant"], **v["metrics"]} for v in variants
+    ]
+    table = _generic_table(
+        rows,
+        [("variant", "Variant", "text"), ("cagr", "CAGR", "pct"),
+         ("sharpe", "Sharpe", "num"), ("max_drawdown", "Max DD", "pct"),
+         ("win_rate", "Win rate", "pct1"),
+         ("expectancy_per_trade", "Expect./trade", "pct"),
+         ("num_trades", "Trades", "int"),
+         ("avg_exposure", "Avg exposure", "pct1"),
+         ("rank_ic", "Rank IC", "num")],
+    )
     descriptions = "".join(
-        f"<li><strong>{_esc(v['variant'])}</strong> — {_esc(v['description'])}</li>"
+        f"<li><strong>{_esc(v['variant'])}</strong> — "
+        f"{_esc(v['description'])}</li>"
         for v in variants
     )
-    return (
-        '<div class="table-wrap"><table><thead><tr><th>Variant</th>'
-        + header
-        + "</tr></thead><tbody>"
-        + "".join(rows)
-        + "</tbody></table></div>"
-        + "<details><summary>What each variant means</summary><ul>"
-        + descriptions
-        + "</ul></details>"
-    )
+    split_rows = []
+    for variant in variants:
+        for label, metrics in (variant.get("split_metrics") or {}).items():
+            split_rows.append(
+                {"variant": variant["variant"], "sample": label,
+                 **{k: metrics.get(k) for k in
+                    ("cagr", "sharpe", "max_drawdown",
+                     "expectancy_per_trade", "num_trades")}}
+            )
+    split_html = ""
+    if split_rows:
+        split_html = (
+            "<h3>In-sample vs out-of-sample</h3>"
+            + _generic_table(
+                split_rows,
+                [("variant", "Variant", "text"), ("sample", "Sample", "text"),
+                 ("cagr", "CAGR", "pct"), ("sharpe", "Sharpe", "num"),
+                 ("max_drawdown", "Max DD", "pct"),
+                 ("expectancy_per_trade", "Expect./trade", "pct"),
+                 ("num_trades", "Trades", "int")],
+            )
+            + '<p class="takeaway"><strong>Takeaway:</strong> trust the '
+            "out-of-sample rows; in-sample is where overfitting hides.</p>"
+        )
+    return f"""
+<h2 id="compare">Compare variants — landscapes, not leaderboards</h2>
+<p class="muted">Trust a plateau of decent results across neighbouring
+variants; distrust a single glowing cell — that is usually
+curve-fitting, not edge.</p>
+{figures_html}
+{table}
+<details><summary>What each variant means</summary><ul>{descriptions}</ul>
+</details>
+{split_html}
+"""
 
 
 _GLOSSARY = [
     ("Score (0-100)",
-     "How strongly a stock matches the dip pattern today, ranked against "
-     "its peers: stretch 40%, context 30%, capitulation 15%, low risk 15%."),
+     "Percentile rank vs peers today: stretch 40%, trend/momentum/"
+     "quality context 30%, capitulation 15%, low-risk/liquidity 15%."),
     ("RSI(2)",
-     "A 0-100 gauge of the last 2 days' moves. Below 10 means the drop "
-     "was unusually sharp; below 5 is extreme."),
-    ("z-score",
-     "How far the price sits below its 20-day average, in standard "
-     "deviations. -1.5 or lower is the stretch we look for."),
+     "How one-sided the last two days were. Below 10 = almost all "
+     "selling: short-term panic. This is the entry trigger."),
+    ("Z-score",
+     "How far price stretched below its 20-day average, in standard "
+     "deviations. Below -1.5 is a real stretch."),
     ("200-day SMA",
-     "The average price over ~10 months. Above it = long-term uptrend "
-     "(a good stock having a bad week, not a falling knife)."),
+     "Long-term trend line. We only buy dips above it — that is what "
+     "stops us catching falling knives."),
     ("6-1 momentum",
-     "Return over the last 6 months excluding the most recent month. "
-     "Positive means the stock was a winner before this dip."),
-    ("Capitulation",
-     "Clues that sellers panicked rather than repriced: closing near the "
-     "day's low (low IBS), a volume spike, several down closes in a row."),
+     "Return from ~6 months ago to ~1 month ago. Positive = good stock "
+     "having a bad week."),
+    ("IBS",
+     "Where today's close sits in today's range (0 = at the low). Weak "
+     "closes below 0.2 have tended to bounce."),
+    ("ATR",
+     "Typical daily move. Positions are sized by 1/ATR% so each trade "
+     "risks roughly the same dollars."),
+    ("Quality filter (G)",
+     "Profitable, not over-levered, positive free cash flow "
+     "(point-in-time). Unknown = not buyable."),
+    ("Earnings veto (H)",
+     "No entries within 5 days of earnings; open positions exit before "
+     "the report."),
     ("CAGR",
      "Compound annual growth rate: the steady yearly return that would "
      "produce the same total result."),
-    ("Sharpe ratio",
-     "Return per unit of bumpiness. Higher is smoother for the same "
-     "return; around 1 is good, above 2 is rare and worth doubting."),
+    ("Sharpe / Sortino",
+     "Return per unit of volatility / downside volatility."),
     ("Max drawdown",
-     "The worst peak-to-trough fall. It answers: how bad did holding "
-     "this feel at the worst moment?"),
+     "Worst peak-to-trough fall. Decides whether you can actually "
+     "stick with a strategy."),
+    ("Alpha / beta",
+     "Alpha = return left after market exposure. Beta = sensitivity "
+     "to the market (1.5 ≈ moves 1.5% when the market moves 1%)."),
+    ("Expectancy",
+     "Average return per trade. Matters more than win rate."),
+    ("Rank IC",
+     "Did higher-scored candidates actually do better later? Near 0 = "
+     "the ranking adds nothing."),
     ("Exposure",
      "Share of the portfolio actually invested (the rest is cash). "
      "Halved when the benchmark is below its 200-day average."),
-    ("Rank IC",
-     "Did higher scores actually predict better next-5-day returns? "
-     "0 = no signal; small positive values (0.02-0.05) are typical."),
     ("Benchmark",
      "The do-nothing alternative (buy and hold the index ETF). Every "
      "strategy number here is shown next to it."),
     ("Survivorship bias",
-     "Backtesting with today's index members silently drops companies "
-     "that failed or were removed, flattering results. Warnings on "
-     "this page say when that applies."),
+     "Backtesting with today's index members hides companies that "
+     "failed/were removed, flattering results. Point-in-time "
+     "constituents fix this when effective dates exist."),
 ]
 
 
 def render_html(snapshot: dict[str, Any]) -> str:
     """Render one snapshot dict to a self-contained HTML page.
 
-    Answer-first (banner + one-paragraph verdict + KPI tiles), then
-    progressive disclosure: candidate cards, tear sheet, variant
-    landscape, glossary. No JavaScript, no external requests, no
-    absolute paths — safe under a project-site subpath and offline.
+    Answer-first (banner + verdict + KPI tiles), then the frozen local
+    pages in order: Today, Backtest, Compare, glossary. No external
+    requests and no absolute paths — safe under a project-site subpath
+    and offline. Plotly JS is embedded inline on the first figure.
     """
     prov = snapshot["provenance"]
     summary = snapshot["summary"]
-    candidates = snapshot["candidates"]
-    metrics = snapshot["backtest"]["metrics"]
-    equity = snapshot["backtest"]["equity"]
+    sections = prov.get("sections", list(ALL_SECTIONS))
     demo = prov.get("mode") == "demo"
+    metrics = (snapshot.get("backtest") or {}).get("metrics", {})
 
     title = (
         "DEMO — dipbuyer snapshot (synthetic data)"
         if demo
-        else f"dipbuyer snapshot — {prov.get('universe')} variant {prov.get('variant')}"
+        else f"dipbuyer snapshot — {prov.get('universe')} "
+             f"variant {prov.get('variant')}"
     )
-    demo_banner = (
-        "<strong>DEMO — synthetic data.</strong> DEMO-* tickers are invented "
-        "examples for checking the layout. Nothing on this page is a real "
-        "stock, signal, or return.<br>"
-        if demo
-        else ""
+    demo_banner = ""
+    if demo:
+        from dipbuyer.demo import DEMO_LABEL
+
+        demo_banner = f"<strong>{_esc(DEMO_LABEL)}.</strong><br>"
+    partial_banner = (
+        ""
+        if prov.get("full_workflow")
+        else "<strong>Partial snapshot</strong> (local subset: "
+             + _esc(", ".join(sections))
+             + "). The published page runs the full workflow.<br>"
     )
     warnings_html = ""
     if prov.get("warnings"):
         items = "".join(f"<li>{_esc(w)}</li>" for w in prov["warnings"])
         warnings_html = f"<ul>{items}</ul>"
 
-    if candidates:
-        verdict = (
-            f"<strong>{_esc(summary.get('candidate_count'))} eligible "
-            f"candidate(s)</strong> as of {_esc(prov.get('data_as_of'))}; top is "
-            f"<strong>{_esc(summary.get('top_ticker'))}</strong> at score "
-            f"{_num(summary.get('top_score'), 1)}/100, "
-            f"{_esc(summary.get('selected_count'))} selected under the sector cap "
-            f"at {_pct(summary.get('regime_exposure'), 0)} regime exposure. "
+    verdict_parts: list[str] = []
+    if "today" in sections:
+        if summary.get("candidate_count"):
+            verdict_parts.append(
+                f"<strong>{_esc(summary.get('candidate_count'))} eligible "
+                f"candidate(s)</strong> as of {_esc(prov.get('data_as_of'))}; "
+                f"top is <strong>{_esc(summary.get('top_ticker'))}</strong> "
+                f"at score {_num(summary.get('top_score'), 1)}/100, "
+                f"{_esc(summary.get('selected_count'))} selected under the "
+                f"sector cap at {_pct(summary.get('regime_exposure'), 0)} "
+                "regime exposure."
+            )
+        else:
+            verdict_parts.append(
+                f"<strong>No eligible candidates</strong> as of "
+                f"{_esc(prov.get('data_as_of'))}. Cash is a position."
+            )
+    if "backtest" in sections:
+        verdict_parts.append(
+            f"Backtest {_esc(prov.get('backtest_start'))} to "
+            f"{_esc(prov.get('backtest_end'))}: CAGR "
+            f"{_pct(metrics.get('cagr'))} vs benchmark "
+            f"{_pct(metrics.get('benchmark_cagr'))}, Sharpe "
+            f"{_num(metrics.get('sharpe'))}, worst drawdown "
+            f"{_pct(metrics.get('max_drawdown'))} vs benchmark "
+            f"{_pct(metrics.get('benchmark_max_drawdown'))}, over "
+            f"{_int(metrics.get('num_trades'))} trades. Past backtests "
+            "are not expected returns — see the warnings and the Learn "
+            "section."
         )
-    else:
-        verdict = (
-            f"<strong>No eligible candidates</strong> as of "
-            f"{_esc(prov.get('data_as_of'))}. Cash is a position. "
-        )
-    verdict += (
-        f"Backtest {_esc(prov.get('backtest_start'))} to "
-        f"{_esc(prov.get('backtest_end'))}: CAGR {_pct(metrics.get('cagr'))} vs "
-        f"benchmark {_pct(metrics.get('benchmark_cagr'))}, Sharpe "
-        f"{_num(metrics.get('sharpe'))}, worst drawdown "
-        f"{_pct(metrics.get('max_drawdown'))} vs benchmark "
-        f"{_pct(metrics.get('benchmark_max_drawdown'))}, over "
-        f"{_int(metrics.get('num_trades'))} trades. "
-        "Past backtests are not expected returns — see the warnings and "
-        "the Learn section."
-    )
+    verdict = " ".join(verdict_parts)
 
-    kpis = [
-        ("Candidates", _int(summary.get("candidate_count")),
-         f"{_esc(summary.get('selected_count'))} selected · "
-         f"{_pct(summary.get('regime_exposure'), 0)} regime exposure"),
-        ("Top score", _num(summary.get("top_score"), 1),
-         _esc(summary.get("top_ticker") or "none today")),
-        ("CAGR", _pct(metrics.get("cagr")),
-         f"benchmark {_pct(metrics.get('benchmark_cagr'))}"),
-        ("Sharpe", _num(metrics.get("sharpe")),
-         f"Sortino {_num(metrics.get('sortino'))}"),
-        ("Max drawdown", _pct(metrics.get("max_drawdown")),
-         f"benchmark {_pct(metrics.get('benchmark_max_drawdown'))}"),
-        ("Trades", _int(metrics.get("num_trades")),
-         f"win rate {_pct(metrics.get('win_rate'), 0)} · "
-         f"avg hold {_num(metrics.get('avg_hold_days'), 1)}d"),
-        ("Avg exposure", _pct(metrics.get("avg_exposure"), 0),
-         "rest was cash"),
-        ("Rank IC", _num(metrics.get("rank_ic"), 3),
-         "score vs next-5-day return"),
-    ]
+    kpis: list[tuple[str, str, str]] = []
+    if "today" in sections:
+        kpis += [
+            ("Candidates", _int(summary.get("candidate_count")),
+             f"{_esc(summary.get('selected_count'))} selected · "
+             f"{_pct(summary.get('regime_exposure'), 0)} regime exposure"),
+            ("Top score", _num(summary.get("top_score"), 1),
+             _esc(summary.get("top_ticker") or "none today")),
+        ]
+    if "backtest" in sections:
+        kpis += [
+            ("CAGR", _pct(metrics.get("cagr")),
+             f"benchmark {_pct(metrics.get('benchmark_cagr'))}"),
+            ("Sharpe", _num(metrics.get("sharpe")),
+             f"Sortino {_num(metrics.get('sortino'))}"),
+            ("Max drawdown", _pct(metrics.get("max_drawdown")),
+             f"benchmark {_pct(metrics.get('benchmark_max_drawdown'))}"),
+            ("Trades", _int(metrics.get("num_trades")),
+             f"win rate {_pct(metrics.get('win_rate'), 0)} · "
+             f"avg hold {_num(metrics.get('avg_hold_days'), 1)}d"),
+            ("Avg exposure", _pct(metrics.get("avg_exposure"), 0),
+             "rest was cash"),
+            ("Rank IC", _num(metrics.get("rank_ic"), 3),
+             "score vs next-5-day return"),
+        ]
     kpi_html = "".join(
         f'<div class="kpi"><div class="label">{label}</div>'
         f'<div class="value">{value}</div><div class="sub">{sub}</div></div>'
         for label, value, sub in kpis
     )
 
-    cards_html = (
-        '<div class="cards">'
-        + "".join(_candidate_card(c) for c in candidates[:10])
-        + "</div>"
-        if candidates
-        else '<p><strong>No candidates today.</strong> Cash is a position — '
-        "the filters found nothing stretched enough in an uptrend.</p>"
-    )
-    table_html = (
-        "<details><summary>Full ranked table "
-        f"({len(candidates)} shown)</summary>"
-        + _candidates_table(candidates)
-        + "</details>"
-        if candidates
-        else ""
-    )
+    nav_items = []
+    if "today" in sections:
+        nav_items.append('<a href="#today">Today</a>')
+    if "backtest" in sections:
+        nav_items.append('<a href="#backtest">Backtest</a>')
+    if "compare" in sections:
+        nav_items.append('<a href="#compare">Compare</a>')
+    nav_items.append('<a href="#learn">Learn</a>')
+    nav_items.append('<a href="snapshot.json">snapshot.json</a>')
 
-    equity_chart = _svg_chart(
-        [
-            ("Strategy", equity["strategy"], "line-strategy"),
-            ("Benchmark", equity["benchmark"], "line-bench"),
-        ],
-        equity["dates"],
-        label="Growth of 100: strategy versus benchmark",
-    )
-    drawdown_chart = _svg_chart(
-        [("Drawdown", equity["drawdown"], "line-dd")],
-        equity["dates"],
-        y_format="pct",
-        area_first=True,
-        label="Drawdown (underwater) chart",
-    )
-
-    metric_rows = [
-        ("Total return", _pct(metrics.get("total_return")),
-         _pct(metrics.get("benchmark_total_return"))),
-        ("CAGR", _pct(metrics.get("cagr")), _pct(metrics.get("benchmark_cagr"))),
-        ("Max drawdown", _pct(metrics.get("max_drawdown")),
-         _pct(metrics.get("benchmark_max_drawdown"))),
-        ("Sharpe / Sortino",
-         f"{_num(metrics.get('sharpe'))} / {_num(metrics.get('sortino'))}", "—"),
-        ("Win rate", _pct(metrics.get("win_rate")), "—"),
-        ("Expectancy / trade", _pct(metrics.get("expectancy_per_trade"), 2), "—"),
-        ("Avg win / avg loss",
-         f"{_pct(metrics.get('avg_win'))} / {_pct(metrics.get('avg_loss'))}", "—"),
-        ("Alpha (ann.) / beta",
-         f"{_pct(metrics.get('alpha_annualized'))} / {_num(metrics.get('beta'))}",
-         "—"),
-        ("Information ratio", _num(metrics.get("information_ratio")), "—"),
-        ("Turnover (x avg equity)", _num(metrics.get("turnover"), 1), "—"),
-        ("Avg exposure", _pct(metrics.get("avg_exposure")), "100%"),
-    ]
-    metric_table = (
-        '<div class="table-wrap"><table><thead><tr><th>Metric</th>'
-        f"<th>Variant {_esc(prov.get('variant'))}</th>"
-        f"<th>Benchmark ({_esc(prov.get('benchmark'))})</th></tr></thead><tbody>"
-        + "".join(
-            f"<tr><td>{label}</td><td>{strategy}</td><td>{bench}</td></tr>"
-            for label, strategy, bench in metric_rows
-        )
-        + "</tbody></table></div>"
-    )
+    embed = _FigureEmbedder()
+    body_sections = ""
+    if "today" in sections and snapshot.get("today"):
+        body_sections += _today_html(snapshot["today"], embed)
+    if "backtest" in sections and snapshot.get("backtest"):
+        body_sections += _backtest_html(snapshot["backtest"], prov, embed)
+    if "compare" in sections and snapshot.get("compare"):
+        body_sections += _compare_html(snapshot["compare"], embed)
 
     glossary_html = "<dl>" + "".join(
         f"<dt>{_esc(term)}</dt><dd>{_esc(definition)}</dd>"
@@ -1242,18 +1455,24 @@ def render_html(snapshot: dict[str, Any]) -> str:
 
     provenance_rows = [
         ("Mode", "DEMO (synthetic)" if demo else "Real data"),
+        ("Sections", ", ".join(sections)
+         + (" (full workflow)" if prov.get("full_workflow")
+            else " (partial local subset)")),
         ("Generated at (UTC)", prov.get("generated_at")),
         ("Source commit (main)", prov.get("source_commit")),
         ("Universe size", f"{prov.get('universe_size')} tickers"),
         ("Data as of", prov.get("data_as_of")),
         ("Universe", prov.get("universe")),
         ("Benchmark", prov.get("benchmark")),
-        ("Variant", f"{prov.get('variant')} — {prov.get('variant_description')}"),
+        ("Variant", f"{prov.get('variant')} — "
+                    f"{prov.get('variant_description')}"),
         ("Config hash", prov.get("config_hash")),
         ("Constituents as of", prov.get("constituents_as_of")),
         ("Backtest window",
-         f"{prov.get('backtest_start')} to {prov.get('backtest_end')}"),
-        ("Compare variants", ", ".join(prov.get("compare_variants", []))),
+         f"{prov.get('backtest_start')} to {prov.get('backtest_end')}"
+         if prov.get("backtest_start") else "not run in this snapshot"),
+        ("Compare variants",
+         ", ".join(prov.get("compare_variants", [])) or "not run"),
         ("Snapshot schema", f"v{snapshot.get('schema_version')}"),
         ("Source", prov.get("source_note")),
     ]
@@ -1275,66 +1494,33 @@ candidates, backtest tear sheet, and variant comparison. Research/paper only.">
 <body>
 <main>
 <h1>{_esc(title)}</h1>
-<p class="muted">Buy the dip, sell the bounce — a reviewed snapshot of the
-local scanner/backtester, published on purpose. It does not update itself.</p>
+<p class="muted">Buy the dip, sell the bounce — a frozen copy of the
+local viewer's results, published on purpose. Nothing on this page
+doesn't happen locally first: same engine, same analytics, same
+charts, same numbers. It does not update itself.</p>
 
 <div class="banner{' demo' if demo else ''}" role="note">
-{demo_banner}<strong>Snapshot, not live.</strong>
+{demo_banner}{partial_banner}<strong>Snapshot, not live.</strong>
 Generated {_esc(prov.get('generated_at'))} (UTC) · data as of
 <strong>{_esc(prov.get('data_as_of'))}</strong> · universe
 {_esc(prov.get('universe'))} · variant {_esc(prov.get('variant'))} ·
-benchmark {_esc(prov.get('benchmark'))}. Numbers stay frozen until a new
-copy is built locally, reviewed, and published.
+benchmark {_esc(prov.get('benchmark'))}. Numbers stay frozen until a
+new copy is published by the full workflow on merge to main.
 {warnings_html}
 </div>
 
 <nav class="nav" aria-label="Sections">
-<a href="#today">Today</a><a href="#backtest">Backtest</a>
-<a href="#variants">Variants</a><a href="#learn">Learn</a>
-<a href="snapshot.json">snapshot.json</a>
+{''.join(nav_items)}
 </nav>
 
 <p>{verdict}</p>
 <div class="kpis">{kpi_html}</div>
-
-<h2 id="today">Today — ranked dip candidates</h2>
-<p class="muted">Good stocks having a bad week: long-term uptrend, sharp
-2-3 day drop. Score components are percentiles versus peers today.
-“Selected” means it fits the position/sector caps at the current regime
-exposure; target weight is paper sizing, not an order.</p>
-{cards_html}
-{table_html}
-
-<h2 id="backtest">Backtest tear sheet</h2>
-<p class="muted">Variant {_esc(prov.get('variant'))},
-{_esc(prov.get('backtest_start'))} to {_esc(prov.get('backtest_end'))}.
-Signal at the close, fill at the next open, costs included. Always read
-the strategy next to the do-nothing benchmark.</p>
-<div class="legend">
-<span><span class="swatch"></span>Strategy (variant {_esc(prov.get('variant'))})</span>
-<span><span class="swatch bench"></span>Benchmark ({_esc(prov.get('benchmark'))},
-buy &amp; hold)</span>
-</div>
-{equity_chart}
-<p class="small muted">Growth of 100 invested at the start of the window.</p>
-<h3>Underwater (drawdown)</h3>
-<p class="muted">How far below its previous peak the strategy sat, day by
-day. The deepest point is the max drawdown in the tiles above.</p>
-{drawdown_chart}
-<h3>Monthly returns</h3>
-<p class="muted">Blue = positive month, orange = negative; the signed
-number is the return. Look for consistency, not one great month.</p>
-{_monthly_heatmap(snapshot['backtest']['monthly_returns'])}
-<h3>Metrics vs benchmark</h3>
-{metric_table}
-
-<h2 id="variants">Variant compare — read as a landscape</h2>
-<p class="muted">Darker blue = better within that column. Trust a plateau
-of decent cells across neighbouring variants; distrust a single glowing
-cell — that is usually curve-fitting, not edge.</p>
-{_variants_table(snapshot['variants'])}
+{body_sections}
 
 <h2 id="learn">Learn — plain-English glossary</h2>
+<p class="muted">The interactive Learn playground, Stock detail, and
+Signal Lab pages stay in the local viewer; this snapshot freezes the
+results pages plus these definitions.</p>
 {glossary_html}
 
 <details><summary>Provenance — exactly what this snapshot is</summary>
@@ -1349,8 +1535,8 @@ the repository.</p>
 <p><strong>Research / paper-trading only — not financial advice.</strong>
 No broker connection, no live trading. This page is public: anyone with
 the link can read it, so never publish anything private in a snapshot.
-Backtests flatter reality (survivorship, costs, taxes, and luck); compare
-variants against each other, not against your rent.</p>
+Backtests flatter reality (survivorship, costs, taxes, and luck);
+compare variants against each other, not against your rent.</p>
 </footer>
 </main>
 </body>

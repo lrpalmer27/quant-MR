@@ -4,13 +4,28 @@ Goal: check the quant study from a phone, as a **snapshot in time** —
 not an always-live dashboard. Build and test locally, preview the exact
 page, merge to `main`, and the merge publishes.
 
+**Principle: nothing in the web version that doesn't happen in the
+local version.** The generator (`src/dipbuyer/site.py`) is a freezer,
+not a second implementation: same engine scan/backtest/compare, same
+`analytics.py` math, same `charts.py` Plotly figures, same
+`demo.py` synthetic universe, same tear-sheet metrics table as
+`report.py`. Interactive local pages (Stock detail, Signal Lab, Learn
+playground) stay local; the snapshot freezes Today / Backtest /
+Compare plus the glossary.
+
+**One results workflow, two speeds.** Locally you run smaller subsets
+separately — one section, one universe, one variant — so you never
+wait for the full workflow. Publishing via GitHub Actions runs that
+same workflow in full.
+
 ```
-local:  python scripts/build_site.py            -> results/ (gitignored)
-        open results/index.html                  -> review the exact page
+local:  dipbuyer download-data --universe sp500   (normal path, once)
+        python scripts/build_site.py --only today -> results/ (gitignored)
+        open results/index.html                   -> review the subset
 merge to main
-  -> .github/workflows/publish-site.yml
+  -> .github/workflows/publish-site.yaml
        checkout main, install deps, download data in CI,
-       run scan + backtest + variant compare (scripts/build_site.py),
+       run the FULL workflow (scripts/build_site.py --full),
        build into clean results/ (index.html, snapshot.json, .nojekyll),
        force-push orphan gh-pages branch with ONLY those files,
        request a GitHub Pages build
@@ -51,12 +66,29 @@ selected as the Pages source):
    banner: mode, generated-at, data as-of, source commit, seed-universe
    warning.
 
-**Local loop:** `python scripts/build_site.py --demo` (synthetic) or
-`python scripts/build_site.py --universe sp500` (real, from your local
-`data/` cache after `dipbuyer download-data`) writes `results/` with
-exactly the layout CI pushes to `gh-pages`. Open `results/index.html`,
-review, then merge to publish. Same generator code path locally and in
-CI, so the preview is what would publish, modulo data/mode.
+**Local loop (subsets):** downloading data for the offline explorer
+is the normal path — `dipbuyer download-data --universe sp500` once,
+then everything reads the local `data/` cache. Freeze only the piece
+you want into `results/` (exactly the layout CI pushes to `gh-pages`)
+and open `results/index.html`:
+
+```bash
+python scripts/build_site.py --only today                     # fast
+python scripts/build_site.py --only backtest --variant GH     # one variant
+python scripts/build_site.py --only compare --compare-variants C G H GH
+python scripts/build_site.py --only today,backtest            # combine
+python scripts/build_site.py --full                           # everything
+```
+
+`--only` skips the other sections' computation entirely (today-only
+runs no backtests; backtest-only runs one variant; compare-only runs
+just the compare set), and the page is labelled **partial** so a local
+subset is never mistaken for the published full workflow. With neither
+`--only` nor `--full`, the full workflow runs — the same command
+publishing uses, so a local `--full` preview is what would publish,
+modulo data/mode. `--demo` is the explicit fallback before
+downloading: the local viewer's synthetic DEMO universe
+(`demo.make_demo_data`), labelled DEMO in title, banner, and JSON.
 
 ## Decisions and why
 
@@ -122,15 +154,17 @@ error) and `gh-pages` keeps the last good snapshot. It never falls back
 to demo or re-publishes stale data as new. Demo remains available as an
 explicit manual input for layout/pipeline checks.
 
-### Why a hand-rolled Python generator (vs Observable/Evidence/Quarto/Streamlit)
+### Why freeze the local viewer (vs Observable/Evidence/Quarto/Streamlit)
 
 Research comparison, against: fast on a phone, clean to understand,
 easy to update, no new toolchain to learn (Logan knows Python),
-snapshot/provenance honesty.
+snapshot/provenance honesty — and, overriding all of those, Logan's
+principle that the web version contains nothing that doesn't happen
+locally first.
 
 | Tool | Model | Verdict |
 | --- | --- | --- |
-| **This generator** (stdlib + pandas/numpy, inline SVG, zero JS) | Python builds one self-contained `index.html` + `snapshot.json` at publish time | Chosen: no new dependencies, ~68 KB page, zero external requests, works offline, relative paths only (project sites serve under `/quant-MR/`). |
+| **This generator** (freezes `charts.py` Plotly figures + `analytics.py` math) | Python builds one self-contained `index.html` + `snapshot.json` at publish time, embedding Plotly JS inline exactly once (same as `report.py` tear sheets; no CDN) | Chosen: no new dependencies, zero external requests, works offline, relative paths only (project sites serve under `/quant-MR/`). Cost: page size — ~5 MB raw / ~1.5 MB gzipped, almost all Plotly JS, versus ~68 KB for the earlier hand-rolled inline-SVG page. That SVG page was a second chart implementation that would drift from the local viewer, so consistency wins; the download is one frozen file, cached by the phone browser between checks. |
 | Observable Framework | Build-time **data loaders** (any language, incl. Python) generate static snapshots; reactive JS pages | The snapshot model is exactly right and validated this design ("data is precomputed… served instantly"). Rejected for now: adds a Node/JS toolchain and a second app to maintain for one page. Revisit if the viewer grows into many interactive pages. |
 | Evidence | Reports as Markdown + SQL in git; legacy version built a static site at build time | Reports-as-code + PR review is a good lesson (kept: `snapshot.json` is diffable). Rejected: Node/SQL toolchain, and current Evidence moved to live server queries — the opposite of a frozen snapshot. |
 | Quarto dashboards | Python/R documents rendered to HTML; `freeze` caches computation so CI only re-renders | Freeze = the same local-compute/publish-copy idea. Rejected: a new publishing toolchain (Quarto CLI, `.qmd`) to produce one page Python already renders. |
@@ -143,19 +177,23 @@ QuantStats/Pyfolio/Finviz/TradingView/OpenBB/vectorbt):
 - **Answer first:** provenance/staleness banner, one-paragraph verdict,
   KPI tiles (candidates, top score, CAGR/Sharpe/max drawdown vs
   benchmark, trades, exposure, rank IC) before any detail.
+- **Same pages as local:** Today (regime banner, sector treemap,
+  candidate cards with gauge/sparkline/component bars, ranked table,
+  near misses), Backtest tear sheet (the full `report.py` figure set),
+  Compare (small multiples, risk-return scatter, metrics heatmap) —
+  each chart with the local viewer's one-line takeaway underneath.
 - **Progressive disclosure, tap-friendly:** candidate cards first, full
-  ranked table and glossary/provenance behind native `<details>`. No
-  hover-only information (Finviz's desktop heatmap is the cautionary
-  tale on phones; TradingView's mobile fit is the model).
+  ranked table and glossary/provenance behind native `<details>`.
 - **Always show the do-nothing alternative:** benchmark curve and
   benchmark column next to every strategy number; exposure/cash visible.
-- **Read variants as a landscape, not a leaderboard:** percentile-shaded
-  compare table with "distrust a single glowing cell" guidance.
-- **Colorblind-safe blue/orange**, never green/red alone: signed
-  numbers and labels carry the meaning, color only reinforces.
-- **Mobile-first, dark/light** via `prefers-color-scheme`,
-  print-friendly, inline SVG charts (sparklines, equity, drawdown),
-  monthly-returns heatmap table.
+- **Read variants as a landscape, not a leaderboard:** metrics heatmap
+  (color = percentile via `analytics.metrics_percentiles`, text = raw
+  value) with "distrust a single glowing cell" guidance.
+- **Colorblind-safe palette** from `charts.py` (Okabe-Ito), never
+  green/red alone: signed numbers and labels carry the meaning.
+- **Mobile-first, dark/light** via `prefers-color-scheme` for the page
+  chrome (Plotly figures keep the local viewer's white template),
+  print-friendly.
 
 ## Reading the snapshot (staleness honesty)
 
