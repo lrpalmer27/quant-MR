@@ -81,7 +81,7 @@ def tearsheet_html(
     """Full standalone HTML tear sheet for one backtest result."""
     variant = result.config.name
     heading = title or (
-        f"dipbuyer tear sheet — variant {variant} on {result.universe_name}"
+        f"Mean Reversion Buyer tear sheet — variant {variant} on {result.universe_name}"
     )
     periods = analytics.drawdown_periods(result.equity, top_n=5)
     rolling = analytics.rolling_stats(result.equity)
@@ -159,7 +159,7 @@ advice. Signals fill at next open with modeled costs; taxes not modeled.</p>
 {_frame_table(result.trades.tail(15) if len(result.trades) else result.trades)}
 <h2>Exact variant config (hash {result.config.config_hash()})</h2>
 <table><tbody>{config_rows}</tbody></table>
-<p class="caption">dipbuyer — buy the dip, sell the bounce. Deterministic
+<p class="caption">Mean Reversion Buyer — buy the dip, sell the bounce. Deterministic
 rules, no agents, no live trading.</p>
 </body></html>""")
     return "\n".join(parts)

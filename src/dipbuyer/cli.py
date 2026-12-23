@@ -537,7 +537,8 @@ def cmd_signals_report(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dipbuyer",
-        description="Mean-reversion dip scanner + backtester (research/paper only).",
+        description="Mean Reversion Buyer — mean-reversion dip scanner + backtester "
+                    "(research/paper only).",
     )
     parser.add_argument("--config-dir", type=Path, default=default_config_dir())
     parser.add_argument("--data-dir", type=Path, default=Path("data"))

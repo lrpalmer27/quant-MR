@@ -158,7 +158,7 @@ row instead of silently pooling with the old rules.
 
 ## Why sells only come from backtests and manual adds
 
-Dipbuyer exits depend on the open position — entry price, days held,
+Mean Reversion Buyer exits depend on the open position — entry price, days held,
 ATR stop, earnings proximity. A daily scan has no holdings, so it
 cannot honestly emit sell signals. `record-scan` therefore journals
 buys only; sell signals enter via `record-backtest` (each filled

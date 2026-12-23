@@ -1344,9 +1344,9 @@ def render_html(snapshot: dict[str, Any]) -> str:
     metrics = (snapshot.get("backtest") or {}).get("metrics", {})
 
     title = (
-        "DEMO — dipbuyer snapshot (synthetic data)"
+        "DEMO — Mean Reversion Buyer snapshot (synthetic data)"
         if demo
-        else f"dipbuyer snapshot — {prov.get('universe')} "
+        else f"Mean Reversion Buyer snapshot — {prov.get('universe')} "
              f"variant {prov.get('variant')}"
     )
     demo_banner = ""
@@ -1486,7 +1486,7 @@ def render_html(snapshot: dict[str, Any]) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="dipbuyer mean-reversion snapshot: ranked dip
+<meta name="description" content="Mean Reversion Buyer snapshot: ranked dip
 candidates, backtest tear sheet, and variant comparison. Research/paper only.">
 <title>{_esc(title)}</title>
 <style>{_CSS}</style>

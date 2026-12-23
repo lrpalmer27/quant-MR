@@ -1,4 +1,4 @@
-# Dip Buyer — the strategy in plain English
+# Mean Reversion Buyer — the strategy in plain English
 
 **One sentence:** buy good stocks after a short, sharp panic inside a
 long-term uptrend, and sell into the bounce within a few days.

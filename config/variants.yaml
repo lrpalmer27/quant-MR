@@ -1,4 +1,4 @@
-# Dip Buyer strategy variants.
+# Mean Reversion Buyer strategy variants.
 # Every field maps to dipbuyer.config.StrategyConfig; omitted fields use defaults.
 # Compare them with:  dipbuyer compare --variants A B C D E F G H --universe sp500
 

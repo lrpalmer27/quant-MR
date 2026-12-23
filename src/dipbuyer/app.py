@@ -993,8 +993,8 @@ def _build_context(demo: bool, universe_name: str, variant_name: str,
 
 
 def main() -> None:
-    st.set_page_config(page_title="dipbuyer viewer", layout="wide")
-    st.title("dipbuyer — buy the dip, sell the bounce")
+    st.set_page_config(page_title="Mean Reversion Buyer", layout="wide")
+    st.title("Mean Reversion Buyer — buy the dip, sell the bounce")
     st.caption("Research / paper only. Not financial advice. No live trading.")
 
     if "demo" not in st.session_state:

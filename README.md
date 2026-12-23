@@ -1,4 +1,6 @@
-# dipbuyer — buy the dip, sell the bounce
+# Mean Reversion Buyer — buy the dip, sell the bounce
+
+*(Formerly "Dip Buyer"; the code package and CLI are still called `dipbuyer`.)*
 
 ## What is this?
 
