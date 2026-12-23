@@ -69,29 +69,39 @@ def _parse_day(value: object) -> date | None:
 def normalize_constituents(df: pd.DataFrame) -> pd.DataFrame:
     """Coerce a constituent frame to the full column set (PIT columns blank
     when absent) and drop empty tickers / exact duplicate membership rows."""
+    # Fast path: frames produced by this function carry a marker and are
+    # treated as immutable; the backtester passes the same constituents
+    # every day, so re-normalizing would dominate the daily loop.
+    if df.attrs.get("dipbuyer_normalized") and list(df.columns) == ALL_COLUMNS:
+        return df
     out = df.copy()
     for col in ALL_COLUMNS:
         if col not in out.columns:
             out[col] = ""
     out = out[ALL_COLUMNS].fillna("")
     for col in ALL_COLUMNS:
-        out[col] = out[col].astype(str).str.strip()
-        out[col] = out[col].replace({"nan": "", "NaT": "", "None": ""})
+        series = out[col].astype(str).str.strip()
+        # Vectorized blanking of stringified nulls (hot path: this runs
+        # once per backtest day via snapshot_for_date).
+        out[col] = series.mask(series.isin(["nan", "NaT", "None"]), "")
     out = out[out["ticker"] != ""]
     out = out.drop_duplicates(
         subset=["ticker", "effective_from", "effective_to"], keep="first"
     )
-    return out.reset_index(drop=True)
+    out = out.reset_index(drop=True)
+    out.attrs["dipbuyer_normalized"] = True
+    return out
 
 
 def constituents_on(constituents: pd.DataFrame, on: date) -> pd.DataFrame:
     """Rows whose membership covers ``on`` (both bounds inclusive, blank=open)."""
     df = normalize_constituents(constituents)
-    keep = []
-    for _, row in df.iterrows():
-        start = _parse_day(row["effective_from"])
-        end = _parse_day(row["effective_to"])
-        keep.append((start is None or start <= on) and (end is None or on <= end))
+    if len(df) == 0:
+        return df
+    on_ts = pd.Timestamp(on)
+    starts = pd.to_datetime(df["effective_from"], errors="coerce")
+    ends = pd.to_datetime(df["effective_to"], errors="coerce")
+    keep = (starts.isna() | (starts <= on_ts)) & (ends.isna() | (on_ts <= ends))
     return df[keep].reset_index(drop=True)
 
 

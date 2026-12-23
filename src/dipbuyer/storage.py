@@ -6,6 +6,7 @@ signal's track record can't be quietly edited after the fact.
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 import subprocess
@@ -132,6 +133,8 @@ class Storage:
         out_dir.mkdir(parents=True, exist_ok=True)
         result.trades.to_csv(out_dir / "trades.csv", index=False)
         result.equity.to_csv(out_dir / "equity.csv", index=False)
+        if getattr(result, "sector_exposure", None) is not None:
+            result.sector_exposure.to_csv(out_dir / "sector_exposure.csv", index=False)
         (out_dir / "metrics.json").write_text(
             json.dumps(_jsonable(result.metrics), indent=2), encoding="utf-8"
         )
@@ -155,6 +158,53 @@ class Storage:
             record.update(json.loads(metrics_json))
             records.append(record)
         return pd.DataFrame(records)
+
+    def list_snapshots(self) -> pd.DataFrame:
+        """Saved signal snapshots (metadata only), newest first."""
+        with self._connect() as conn:
+            return pd.read_sql_query(
+                "SELECT id, created_at, universe, as_of, variant, config_hash "
+                "FROM snapshots ORDER BY as_of DESC, created_at DESC",
+                conn,
+            )
+
+    def load_snapshot(self, snapshot_id: str) -> pd.DataFrame:
+        """One saved snapshot payload as a DataFrame (empty if unknown id)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM snapshots WHERE id = ?", (snapshot_id,)
+            ).fetchone()
+        if row is None:
+            return pd.DataFrame()
+        frame = pd.read_json(io.StringIO(row[0]), orient="records")
+        if "date" in frame:
+            frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+        return frame
+
+    def load_all_snapshots(
+        self, *, universe: str | None = None, variant: str | None = None
+    ) -> pd.DataFrame:
+        """All saved snapshot rows stacked, with snapshot_as_of/variant tags.
+
+        Used by the Signal Lab follow-through report. Returns an empty
+        frame when nothing has been saved yet — never fabricated.
+        """
+        meta = self.list_snapshots()
+        if universe is not None:
+            meta = meta[meta["universe"] == universe]
+        if variant is not None:
+            meta = meta[meta["variant"] == variant]
+        frames = []
+        for _, row in meta.iterrows():
+            frame = self.load_snapshot(str(row["id"]))
+            if len(frame):
+                frame["snapshot_as_of"] = row["as_of"]
+                frame["snapshot_variant"] = row["variant"]
+                frame["snapshot_universe"] = row["universe"]
+                frames.append(frame)
+        if not frames:
+            return pd.DataFrame()
+        return pd.concat(frames, ignore_index=True)
 
     def add_paper_trade(
         self, *, owner: str, ticker: str, side: str,

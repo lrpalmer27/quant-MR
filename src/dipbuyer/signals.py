@@ -155,6 +155,7 @@ def snapshot_for_date(
     *,
     fundamentals_provider=None,
     earnings_provider=None,
+    light: bool = False,
 ) -> pd.DataFrame:
     """One day's scored, eligibility-marked snapshot for the whole universe.
 
@@ -169,6 +170,10 @@ def snapshot_for_date(
     from the optional providers, queried as of the decision date so
     future-dated data cannot leak in; without providers both are
     honestly "unknown".
+
+    ``light=True`` skips explanation/risk-flag strings (empty strings
+    instead) for the backtester's daily loop, which never displays them.
+    Scores, eligibility, and every numeric column are identical.
     """
     from dipbuyer.quality import assess_quality
     from dipbuyer.scoring import mark_eligibility, score_snapshot
@@ -176,11 +181,11 @@ def snapshot_for_date(
 
     if len(indicator_frame) == 0:
         return indicator_frame.copy()
-    df = indicator_frame.copy()
+    df = indicator_frame
     if as_of is not None:
         df = df[df["date"] <= pd.Timestamp(as_of)]
     if len(df) == 0:
-        return df
+        return df.copy()
     latest_idx = df.groupby("ticker")["date"].idxmax()
     snapshot = df.loc[latest_idx].copy()
     decision_date = (
@@ -192,14 +197,22 @@ def snapshot_for_date(
     members = member_tickers_on(constituents, decision_date)
     snapshot["in_universe"] = snapshot["ticker"].isin(members)
 
-    meta = constituents[["ticker", "name", "sector"]].drop_duplicates("ticker")
-    snapshot = snapshot.merge(meta, on="ticker", how="left")
-    snapshot["sector"] = snapshot["sector"].fillna("Unknown")
-    snapshot["name"] = snapshot["name"].fillna(snapshot["ticker"])
+    meta = constituents.drop_duplicates("ticker").set_index("ticker")
+    snapshot["sector"] = snapshot["ticker"].map(meta["sector"]).fillna("Unknown")
+    snapshot["name"] = snapshot["ticker"].map(meta["name"]).fillna(snapshot["ticker"])
 
     quality_status, quality_score, quality_reasons, fundamentals_as_of = [], [], [], []
     next_earnings, earnings_days = [], []
-    for ticker in snapshot["ticker"]:
+    if fundamentals_provider is None and earnings_provider is None:
+        # Fast path (daily backtest loop): everything honestly unknown.
+        n = len(snapshot)
+        quality_status = ["unknown"] * n
+        quality_score = [float("nan")] * n
+        quality_reasons = ["no point-in-time fundamentals on/before decision date"] * n
+        fundamentals_as_of = [""] * n
+        next_earnings = [""] * n
+        earnings_days = [float("nan")] * n
+    for ticker in snapshot["ticker"] if quality_status == [] else []:
         record = (
             fundamentals_provider.get_fundamentals(str(ticker), decision_date)
             if fundamentals_provider is not None else None
@@ -228,19 +241,25 @@ def snapshot_for_date(
     snapshot["earnings_days"] = earnings_days
 
     scored = mark_eligibility(
-        score_snapshot(snapshot, config), config, min_dollar_volume
+        score_snapshot(snapshot, config), config, min_dollar_volume,
+        reasons=not light,
     )
     atr_top_decile = (
         float(scored["atr_pct"].astype(float).quantile(0.9))
         if scored["atr_pct"].notna().any()
         else None
     )
-    scored["explanations"] = [
-        "; ".join(explain_row(row, config)) for _, row in scored.iterrows()
-    ]
-    scored["risk_flags"] = [
-        "; ".join(risk_flags(row, atr_top_decile)) for _, row in scored.iterrows()
-    ]
+    if light:
+        scored["explanations"] = ""
+        scored["risk_flags"] = ""
+    else:
+        records = scored.to_dict("records")
+        scored["explanations"] = [
+            "; ".join(explain_row(row, config)) for row in records  # type: ignore[arg-type]
+        ]
+        scored["risk_flags"] = [
+            "; ".join(risk_flags(row, atr_top_decile)) for row in records  # type: ignore[arg-type]
+        ]
     return scored.sort_values(["score", "ticker"], ascending=[False, True]).reset_index(
         drop=True
     )
