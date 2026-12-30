@@ -1,6 +1,7 @@
 # Can we beat the S&P 500 by 5%?
 
 Hurdle: excess CAGR >= +5pp/year vs S&P 500 total return (SPY adjusted proxy), after costs, out-of-sample. Do-nothing = 100% SPY buy-and-hold.
+Re-run 2026-12-29 with refreshed data (US closes through 2026-12-28, TSX through 2026-12-29); same rules/thresholds, no retuning.
 
 ## Method
 
@@ -15,17 +16,17 @@ Hurdle: excess CAGR >= +5pp/year vs S&P 500 total return (SPY adjusted proxy), a
 |---|---|---|
 | train | 13.3% | -20.1% |
 | validate | 7.3% | -32.0% |
-| test | 18.6% | -19.8% |
+| test | 19.4% | -19.8% |
 
 ## Finalists (chosen without the test fold)
 
 | Config | Train excess | Validate excess | TEST excess | Validate maxDD | Trades | Cost x2 val | Clears +5pp? |
 |---|---|---|---|---|---|---|---|
-| pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off | +15.94pp | +17.22pp | -9.02pp | -25.4% | 270 | +15.66pp | no |
-| pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash | +14.49pp | +21.11pp | -9.78pp | -22.5% | 287 | +19.53pp | no |
-| pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash | +16.74pp | +14.79pp | -16.98pp | -25.0% | 268 | +13.38pp | no |
-| pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off | +14.41pp | +20.40pp | -9.31pp | -23.5% | 287 | +18.83pp | no |
-| both/overlay pairs=prereg30 z 2->1 time40 break4.5 corr>0.3 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1/mom1 regime=off | +14.42pp | +19.17pp | -9.02pp | -25.6% | 668 | +15.74pp | no |
+| pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off | +15.94pp | +17.22pp | -9.15pp | -25.4% | 271 | +15.66pp | no |
+| pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash | +14.49pp | +21.11pp | -9.73pp | -22.5% | 287 | +19.53pp | no |
+| pairs/overlay pairs=tracked42 z 2.25->0.75 time60 break4 corr>0.4 hl10-60 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=core_cash | +16.74pp | +14.79pp | -16.82pp | -25.0% | 268 | +13.38pp | no |
+| pairs/overlay pairs=tracked42 z 2.25->1 time60 break0 corr>0.4 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1.5/mom1 regime=off | +14.41pp | +20.40pp | -8.62pp | -23.5% | 287 | +18.83pp | no |
+| both/overlay pairs=prereg30 z 2->1 time40 break4.5 corr>0.3 hl10-120 conf=0 max10x33% tilt<=100% dipRSI10/z-1/mom1 regime=off | +14.42pp | +19.17pp | -8.53pp | -25.6% | 668 | +15.74pp | no |
 
 ## Best finalist detail
 
@@ -36,21 +37,21 @@ Hurdle: excess CAGR >= +5pp/year vs S&P 500 total return (SPY adjusted proxy), a
 | 2010-15 | 23.9% | 12.8% | +11.01pp | -14.2% |
 | 2016-19 | 38.6% | 14.7% | +23.85pp | -21.0% |
 | 2020-22 | 24.5% | 7.3% | +17.22pp | -25.4% |
-| 2023-latest | 9.6% | 18.6% | -9.02pp | -18.3% |
+| 2023-latest | 10.2% | 19.4% | -9.15pp | -18.3% |
 
 Plateau (neighbour validate excess pp): [3.4, 12.78, 11.78, 19.86, 17.65, 20.41, 17.22, 17.22, 6.16]
-Cost x3 validate excess: +14.13pp. Total cost drag over full run: 17.9% of capital (cumulative).
+Cost x3 validate excess: +14.13pp. Total cost drag over full run: 18.0% of capital (cumulative).
 
-Example at $1,000: BUY 31.015 shares of ACI @ ~$10.64 = $330.00 (33% tilt) + ~$0.33 entry costs, funded by selling SPY (signal 2026-12-21, pair).
+Example at $1,000: BUY 3.261 shares of KMB @ ~$101.20 = $330.00 (33% tilt) + ~$0.33 entry costs, funded by selling SPY (signal 2026-12-22, pair).
 
 ## Placebo (best finalist, signal days shifted)
 
-100 draws: median validate excess +1.87pp, p95 +13.68pp; actual +17.22pp (98th percentile).
+100 draws: median validate excess +1.51pp, p95 +13.39pp; actual +17.22pp (98th percentile).
 
 ## Context: just owning the tracked names
 
-Equal-weight buy-and-hold of the 76 tracked-pair names (daily rebalanced, no costs): excess +3.82pp train, +6.58pp validate, -5.39pp test. Much of the search's train/validate excess is owning today's survivorship-biased quality names, not timing; the same names lag badly in the test fold.
+Equal-weight buy-and-hold of the 76 tracked-pair names (daily rebalanced, no costs): excess +3.82pp train, +6.58pp validate, -5.58pp test. Much of the search's train/validate excess is owning today's survivorship-biased quality names, not timing; the same names lag badly in the test fold.
 
 ## Verdict
 
-No config clears +5pp excess CAGR on validate AND the locked test. Best finalist validate excess +21.11pp, best test excess -9.02pp. In-sample-only winners in the trial log are exploratory / overfit-risk, not adoption evidence. Closing a 5pp gap honestly would need leverage on a genuinely positive-excess tilt, much higher concentration, or a different edge — each raises drawdown roughly in proportion.
+No config clears +5pp excess CAGR on validate AND the locked test. Best finalist validate excess +21.11pp, best test excess -8.53pp. In-sample-only winners in the trial log are exploratory / overfit-risk, not adoption evidence. Closing a 5pp gap honestly would need leverage on a genuinely positive-excess tilt, much higher concentration, or a different edge — each raises drawdown roughly in proportion.
