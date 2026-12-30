@@ -178,8 +178,9 @@ Not adoption evidence; paper/forward-test only.
 Moonshot studies ([docs/MOONSHOT.md](docs/MOONSHOT.md)): six strategy
 families vs a +10pp/year bar — leveraged ETF trend, HFEA, crypto trend,
 concentrated momentum, short volatility, vol-target leverage — each
-with its own app tab ("Moonshot: ..."). TQQQ trend and BTC trend clear
-+10pp on the 2023-latest test fold with -55%/-64% worst drawdowns;
+with its own app tab ("Moonshot: ..."). TQQQ trend clears
++10pp on the 2023-latest test fold (-55% worst drawdown); BTC trend
+slipped to +9.9pp on the 2026-12-29 re-run (-64% drawdown);
 HFEA/short-vol/vol-target fail. `dipbuyer moonshot [--study name]`.
 Paper only; size so -60% is survivable.
 
