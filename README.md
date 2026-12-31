@@ -169,21 +169,15 @@ dipbuyer search --rounds 4 --offline
 dipbuyer momentum-search --rounds 4 --offline  # trend/momentum sleeve
 ```
 
-Momentum sleeve verdict ([docs/MOMENTUM.md](docs/MOMENTUM.md)): finalists
-clear +5pp mechanically only in hindsight stock universes (today's
-winners; random-pick placebo also beats SPY there). On the clean
-sector-ETF universe the best trial is below hurdle on validate.
-Not adoption evidence; paper/forward-test only.
+<!-- rerun:verdicts:start -->
+Momentum sleeve verdict ([docs/MOMENTUM.md](docs/MOMENTUM.md)): finalists clear +5pp mechanically only in hindsight stock universes (today's winners; random-pick placebo also beats SPY there; best finalist test +23.0pp). On the clean sector-ETF universe the best trial is below hurdle on validate. Not adoption evidence; paper/forward-test only.
 
-Moonshot studies ([docs/MOONSHOT.md](docs/MOONSHOT.md)): six strategy
-families vs a +10pp/year bar — leveraged ETF trend, HFEA, crypto trend,
-concentrated momentum, short volatility, vol-target leverage — each
-with its own app tab ("Moonshot: ..."). TQQQ trend clears
-+10pp on the 2023-latest test fold (-55% worst drawdown); BTC trend
-slipped to +9.9pp on the 2026-12-29 re-run (-64% drawdown);
-HFEA/short-vol/vol-target fail. `dipbuyer moonshot [--study name]`.
-Paper only; size so -60% is survivable.
+Hurdle-search verdict ([docs/SEARCH.md](docs/SEARCH.md)): no config clears +5pp on validate AND the locked test (best test -8.5pp).
 
+Moonshot studies ([docs/MOONSHOT.md](docs/MOONSHOT.md)): six strategy families vs a +10pp/year bar — leveraged ETF trend, HFEA, crypto trend, concentrated momentum, short volatility, vol-target leverage — each with its own app tab ("Moonshot: ..."). TQQQ trend test +17.5pp (-56% worst drawdown), gate off; BTC trend test +9.9pp (-64% drawdown); HFEA/short-vol/vol-target fail. `dipbuyer moonshot [--study name]`. Paper only; size so -60% is survivable.
+
+_Verdicts above regenerated 2026-12-30 by scripts/rerun_all.py (data through 2026-12-28); see docs/RERUN.md._
+<!-- rerun:verdicts:end -->
 
 ## How the pieces fit together
 

@@ -1,0 +1,121 @@
+# Rerun studies — one-command full math re-check + website update.
+#
+# Logan: copy this file EXACTLY to .github/workflows/rerun-studies.yaml
+# on main via the GitHub web UI (Muse cannot push workflow files —
+# the Muse GitHub App lacks the workflows permission). Then trigger
+# it from Actions -> "Rerun studies" -> Run workflow. See docs/RERUN.md.
+#
+# What it does: downloads fresh data, re-runs every study with the
+# same rules (scripts/rerun_all.py), commits changed results/docs back
+# to main as github-actions[bot] with [skip ci], then force-pushes the
+# rebuilt 3-file site to the orphan gh-pages branch and requests a
+# Pages build — same publish mechanics as publish-site.yaml.
+name: Rerun studies
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "full = all studies; quick = watchlist + moonshot + site"
+        type: choice
+        options:
+          - full
+          - quick
+        default: full
+
+permissions:
+  contents: write
+  pages: write
+
+# Share publish-site's concurrency group so a re-run and a merge
+# publish can never race each other onto gh-pages.
+concurrency:
+  group: publish-site
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          # Keep the token so the results commit can push back to main.
+          persist-credentials: true
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Re-run studies and rebuild site
+        run: |
+          if [ "${{ inputs.mode }}" = "quick" ]; then
+            python scripts/rerun_all.py --quick --out results
+          else
+            python scripts/rerun_all.py --out results
+          fi
+
+      # Commit refreshed results/docs back to main. [skip ci] plus the
+      # GITHUB_TOKEN no-trigger rule means this push cannot start
+      # publish-site (or this workflow) — no loop. The site is
+      # published explicitly below instead.
+      - name: Commit updated results to main (if changed)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config/search-results.json \
+                  config/momentum-results.json \
+                  config/moonshot-results.json \
+                  docs/SEARCH.md docs/MOMENTUM.md docs/MOONSHOT.md \
+                  README.md
+          if git diff --cached --quiet; then
+            echo "No results changed; nothing to commit."
+          else
+            git commit -m "Re-run studies (${{ inputs.mode }}) [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      # Publish: orphan gh-pages with ONLY the 3 site files, mirroring
+      # publish-site.yaml. rerun-summary.md stays in the run summary /
+      # artifacts — it is not published.
+      - name: Publish site to gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for f in index.html snapshot.json .nojekyll; do
+            test -f "results/$f" || { echo "missing results/$f"; exit 1; }
+          done
+          count=$(find results -maxdepth 1 -type f \
+            \( -name index.html -o -name snapshot.json -o -name .nojekyll \) \
+            | wc -l)
+          test "$count" -eq 3
+          tmp=$(mktemp -d)
+          cp results/index.html results/snapshot.json results/.nojekyll "$tmp/"
+          cd "$tmp"
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html snapshot.json .nojekyll
+          git commit -q -m "Publish snapshot from rerun-studies (${{ inputs.mode }}) on main@${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+      # Commits pushed with GITHUB_TOKEN do not trigger a Pages build,
+      # so request one explicitly (non-fatal: first publish / source
+      # not set yet is handled in Settings -> Pages).
+      - name: Request GitHub Pages build
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/builds"
